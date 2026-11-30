@@ -628,7 +628,7 @@ export function RegistrationsPage({
     setIsCompanyMenuOpen(false);
   }, [branch, date]);
 
-  const availableBranches = Object.keys(BRANCH_NAMES) as BranchCode[];
+  const availableBranches = Object.keys(branchIds) as BranchCode[];
 
   return (
     <AdminLayout
