@@ -77,6 +77,7 @@ import {
   type CustomerNotificationItem,
 } from '../shared/CustomerNoticeModal';
 import { RealtimeConnectionAlert } from '../shared/RealtimeConnectionAlert';
+import { affectsQueueDate, queueRealtimeTopic } from '../shared/queueRealtime';
 import { RegistrationDetailModal } from './RegistrationDetailModal';
 import { RegistrationsTable } from './RegistrationsTable';
 import type { RegistrationDetails, RegistrationStatusTab } from './types';
@@ -138,14 +139,11 @@ export function RegistrationsPage({
     useState<CustomerNotificationItem | null>(null);
 
   const noticeTimer = useRef<number | null>(null);
-  const realtimeRefetchTimer = useRef<number | null>(null);
-  const hasPendingRealtimeRefetch = useRef(false);
+  const hasOpenedRealtime = useRef(false);
   const companySearchInputRef = useRef<HTMLInputElement | null>(null);
   const pageHeaderRef = useRef<HTMLElement>(null);
   const registryToolbarRef = useRef<HTMLDivElement>(null);
   const bulkToolbarRef = useRef<HTMLDivElement>(null);
-  const isActiveTabRef = useRef(isActiveTab);
-  isActiveTabRef.current = isActiveTab;
   const searchInputId = useId();
   const branchId = branchIds[branch];
 
@@ -166,6 +164,7 @@ export function RegistrationsPage({
     branch,
     branchId,
     date,
+    enabled: isActiveTab,
   });
 
   const hasAvailableBranches = Object.keys(branchIds).length > 0;
@@ -265,15 +264,10 @@ export function RegistrationsPage({
   useEffect(() => {
     if (!isActiveTab) return;
     document.title = `Danh Sách Tiếp Nhận | ${BRANCH_NAMES[branch]} - DYM Medical Center`;
-    if (hasPendingRealtimeRefetch.current) {
-      hasPendingRealtimeRefetch.current = false;
-      void queryClient.invalidateQueries({
-        queryKey: ['registrationDetails', branch, date],
-      });
-    }
-  }, [branch, date, isActiveTab, queryClient]);
+  }, [branch, isActiveTab]);
 
   useEffect(() => {
+    if (!isActiveTab) return;
     const handleOnline = () => setConnectionState('connecting');
     const handleOffline = () => setConnectionState('offline');
 
@@ -284,7 +278,7 @@ export function RegistrationsPage({
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, []);
+  }, [isActiveTab]);
 
   // Global search keyboard shortcut '/'
   useEffect(() => {
@@ -310,25 +304,27 @@ export function RegistrationsPage({
 
   // Supabase Realtime subscription for incoming registrations
   useEffect(() => {
-    if (!branchId) return;
+    if (!isActiveTab || !branchId) return;
 
-    let refreshOnSubscribe = false;
+    let isCurrentChannel = true;
+    let refreshOnSubscribe = hasOpenedRealtime.current;
+    let refetchTimer: number | undefined;
+    hasOpenedRealtime.current = true;
+    setConnectionState(navigator.onLine ? 'connecting' : 'offline');
+    setNewRegistrationNotice(null);
     const scheduleRegistrationsInvalidation = () => {
-      if (!isActiveTabRef.current) {
-        hasPendingRealtimeRefetch.current = true;
-        return;
-      }
-      if (realtimeRefetchTimer.current !== null) return;
-      realtimeRefetchTimer.current = window.setTimeout(() => {
-        realtimeRefetchTimer.current = null;
+      if (refetchTimer !== undefined) return;
+      refetchTimer = window.setTimeout(() => {
+        refetchTimer = undefined;
         void queryClient.invalidateQueries({
           queryKey: ['registrationDetails', branch, date],
+          exact: true,
         });
       }, REALTIME_REFETCH_DEBOUNCE_MS);
     };
 
     const channel = supabase
-      .channel(`registrations-page:${branchId}:${date}`)
+      .channel(queueRealtimeTopic('registrations-page', branchId, date))
       .on(
         'postgres_changes',
         {
@@ -339,8 +335,8 @@ export function RegistrationsPage({
           select: REALTIME_REGISTRATION_COLUMNS,
         },
         (payload) => {
+          if (!isCurrentChannel || !affectsQueueDate(payload, date)) return;
           if (
-            isActiveTabRef.current &&
             String(payload.new.queue_date ?? '') === date &&
             typeof payload.new.queue_number === 'number'
           ) {
@@ -371,29 +367,32 @@ export function RegistrationsPage({
           filter: `branch_id=eq.${branchId}`,
           select: REALTIME_REGISTRATION_COLUMNS,
         },
-        () => {
-          scheduleRegistrationsInvalidation();
+        (payload) => {
+          if (isCurrentChannel && affectsQueueDate(payload, date)) scheduleRegistrationsInvalidation();
         },
       )
       .subscribe((status) => {
+        if (!isCurrentChannel) return;
         if (status === 'SUBSCRIBED') {
           setConnectionState('connected');
           if (refreshOnSubscribe) scheduleRegistrationsInvalidation();
           refreshOnSubscribe = true;
-        } else if (status === 'TIMED_OUT' || status === 'CHANNEL_ERROR') {
-          setConnectionState('disconnected');
+        } else if (status === 'TIMED_OUT' || status === 'CHANNEL_ERROR' || status === 'CLOSED') {
+          setConnectionState(navigator.onLine ? 'disconnected' : 'offline');
           refreshOnSubscribe = true;
         }
       });
 
     return () => {
-      if (realtimeRefetchTimer.current !== null) {
-        window.clearTimeout(realtimeRefetchTimer.current);
-        realtimeRefetchTimer.current = null;
+      isCurrentChannel = false;
+      if (noticeTimer.current !== null) {
+        window.clearTimeout(noticeTimer.current);
+        noticeTimer.current = null;
       }
+      window.clearTimeout(refetchTimer);
       void supabase.removeChannel(channel);
     };
-  }, [branch, branchId, date, queryClient]);
+  }, [branch, branchId, date, isActiveTab, queryClient]);
 
   // Breakdown statistics
   const tabCounts = useMemo(() => {

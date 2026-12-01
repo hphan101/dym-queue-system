@@ -52,14 +52,16 @@ export function useDashboardQueueQuery({
   branch,
   branchId,
   date,
+  enabled = true,
 }: {
   branch: BranchCode;
   branchId: string | undefined;
   date: string;
+  enabled?: boolean;
 }) {
   return useQuery<DashboardQueueData, Error>({
     queryKey: ['dashboardQueue', branch, date],
-    enabled: Boolean(branchId),
+    enabled: enabled && Boolean(branchId),
     queryFn: async () => {
       if (!branchId) {
         throw new Error('BRANCH_UNAVAILABLE');

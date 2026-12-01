@@ -18,7 +18,7 @@ import '../shell/admin.css';
 import '../shared/reception.css';
 
 import type { StaffIdentity } from '../shared/useStaffIdentity';
-import { useDashboardQueueQuery } from './useDashboardQueueQuery';
+import { useDashboardQueueQuery, type DashboardQueueData } from './useDashboardQueueQuery';
 import { useAdminScope } from '../shared/useAdminScope';
 import { useQueryClient } from '@tanstack/react-query';
 import { normalizeSearch } from '../shared/adminFormatters';
@@ -33,6 +33,7 @@ import { QueueMetrics, type QueueStatus } from './QueueMetrics';
 import { QueueTable, type RegistrationRow } from './QueueTable';
 import { useRegistrationDetailsQuery } from '../registrations/useRegistrationDetailsQuery';
 import { RealtimeConnectionAlert } from '../shared/RealtimeConnectionAlert';
+import { affectsQueueDate, queueRealtimeTopic } from '../shared/queueRealtime';
 
 type PendingQueueAction = 'next' | 'recall' | null;
 
@@ -91,11 +92,8 @@ export function AdminPage({
     useState(false);
 
   const notificationTimer = useRef<number | null>(null);
-  const realtimeRefetchTimer = useRef<number | null>(null);
-  const hasPendingRealtimeRefetch = useRef(false);
+  const hasOpenedRealtime = useRef(false);
   const notificationSoundEnabledRef = useRef(false);
-  const isActiveTabRef = useRef(isActiveTab);
-  isActiveTabRef.current = isActiveTab;
 
   const branchId = branchIds[branch];
   const isMutating = pendingQueueAction !== null || pendingUndoId !== null;
@@ -103,7 +101,7 @@ export function AdminPage({
   const canSearchIdentity = can('registrations', 'view');
   const searchIdentity = Boolean(normalizedQuery && canSearchIdentity && isActiveTab);
   const { data: registrationDetails, isLoading: isIdentitySearchLoading, isError: hasIdentitySearchError } =
-    useRegistrationDetailsQuery({ branch, branchId: searchIdentity ? branchId : undefined, date });
+    useRegistrationDetailsQuery({ branch, branchId, date, enabled: searchIdentity });
 
   const {
     data: dashboardData,
@@ -115,6 +113,7 @@ export function AdminPage({
     branch,
     branchId,
     date,
+    enabled: isActiveTab,
   });
 
   const [syncedDashboardData, setSyncedDashboardData] =
@@ -153,14 +152,7 @@ export function AdminPage({
   useEffect(() => {
     if (!isActiveTab) return;
     document.title = 'Tiếp nhận | DYM Medical Center';
-    if (hasPendingRealtimeRefetch.current) {
-      hasPendingRealtimeRefetch.current = false;
-      void queryClient.invalidateQueries({
-        queryKey: ['dashboardQueue', branch, date],
-      });
-      void queryClient.invalidateQueries({ queryKey: ['registrationDetails', branch, date] });
-    }
-  }, [branch, date, isActiveTab, queryClient]);
+  }, [isActiveTab]);
 
   // Sync branch selection if initial branch is not in allowed list
   useEffect(() => {
@@ -207,6 +199,7 @@ export function AdminPage({
   };
 
   useEffect(() => {
+    if (!isActiveTab) return;
     const handleOffline = () => setConnectionState('offline');
     const handleOnline = () => {
       setConnectionState('connecting');
@@ -219,33 +212,35 @@ export function AdminPage({
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('online', handleOnline);
     };
-  }, [refetchDashboard]);
+  }, [isActiveTab, refetchDashboard]);
 
   useEffect(() => {
-    if (!branchId) return;
+    if (!isActiveTab || !branchId) return;
 
     let isCurrentChannel = true;
-    if (!navigator.onLine) {
-      setConnectionState('offline');
-    }
+    let refreshOnSubscribe = hasOpenedRealtime.current;
+    let refetchTimer: number | undefined;
+    let refreshRegistrationDetails = false;
+    const dashboardKey = ['dashboardQueue', branch, date];
+    hasOpenedRealtime.current = true;
+    setConnectionState(navigator.onLine ? 'connecting' : 'offline');
+    setCustomerNotification(null);
 
-    const scheduleDashboardInvalidation = () => {
-      if (!isActiveTabRef.current) {
-        hasPendingRealtimeRefetch.current = true;
-        return;
-      }
-      if (realtimeRefetchTimer.current !== null) return;
-      realtimeRefetchTimer.current = window.setTimeout(() => {
-        realtimeRefetchTimer.current = null;
-        void queryClient.invalidateQueries({
-          queryKey: ['dashboardQueue', branch, date],
-        });
-        void queryClient.invalidateQueries({ queryKey: ['registrationDetails', branch, date] });
+    const scheduleDashboardInvalidation = (includeDetails = false) => {
+      refreshRegistrationDetails ||= includeDetails;
+      if (refetchTimer !== undefined) return;
+      refetchTimer = window.setTimeout(() => {
+        refetchTimer = undefined;
+        void queryClient.invalidateQueries({ queryKey: dashboardKey, exact: true });
+        if (refreshRegistrationDetails) {
+          refreshRegistrationDetails = false;
+          void queryClient.invalidateQueries({ queryKey: ['registrationDetails', branch, date], exact: true });
+        }
       }, REALTIME_REFETCH_DEBOUNCE_MS);
     };
 
     const channel = supabase
-      .channel(`admin:${branchId}:${date}`)
+      .channel(queueRealtimeTopic('admin', branchId, date))
       .on(
         'postgres_changes',
         {
@@ -256,14 +251,14 @@ export function AdminPage({
           select: REALTIME_REGISTRATION_COLUMNS,
         },
         (payload) => {
+          if (!isCurrentChannel || !affectsQueueDate(payload, date)) return;
           if (
-            isActiveTabRef.current &&
             payload.eventType === 'INSERT' &&
             String(payload.new.queue_date ?? '') === date
           ) {
             showCustomerNotification(payload.new);
           }
-          scheduleDashboardInvalidation();
+          scheduleDashboardInvalidation(true);
         },
       )
       .on(
@@ -274,14 +269,12 @@ export function AdminPage({
           table: 'branch_display_state',
           filter: `branch_id=eq.${branchId}`,
         },
-        () => {
-          if (!isActiveTabRef.current) {
-            hasPendingRealtimeRefetch.current = true;
-            return;
+        (payload) => {
+          if (!isCurrentChannel) return;
+          const previousDisplay = queryClient.getQueryData<DashboardQueueData>(dashboardKey)?.displayData;
+          if (affectsQueueDate(payload, date) || previousDisplay?.queue_date === date) {
+            scheduleDashboardInvalidation();
           }
-          void queryClient.invalidateQueries({
-            queryKey: ['dashboardQueue', branch, date],
-          });
         },
       )
       .subscribe((status) => {
@@ -289,6 +282,8 @@ export function AdminPage({
 
         if (status === 'SUBSCRIBED') {
           setConnectionState('connected');
+          if (refreshOnSubscribe) scheduleDashboardInvalidation(true);
+          refreshOnSubscribe = true;
           return;
         }
 
@@ -297,6 +292,7 @@ export function AdminPage({
           status === 'TIMED_OUT' ||
           status === 'CLOSED'
         ) {
+          refreshOnSubscribe = true;
           setConnectionState(navigator.onLine ? 'disconnected' : 'offline');
           if (navigator.onLine) {
             void refetchDashboard();
@@ -308,17 +304,16 @@ export function AdminPage({
       isCurrentChannel = false;
       if (notificationTimer.current !== null) {
         window.clearTimeout(notificationTimer.current);
+        notificationTimer.current = null;
       }
-      if (realtimeRefetchTimer.current !== null) {
-        window.clearTimeout(realtimeRefetchTimer.current);
-        realtimeRefetchTimer.current = null;
-      }
-      void channel.unsubscribe();
+      window.clearTimeout(refetchTimer);
+      void supabase.removeChannel(channel);
     };
   }, [
     branch,
     branchId,
     date,
+    isActiveTab,
     queryClient,
     refetchDashboard,
     showCustomerNotification,
