@@ -33,6 +33,7 @@ function render(lang, step, targetPayment) {
     '../tt25Constants': load('tt25Constants.ts'),
     './SearchableSelect': {},
     './BirthDateInput': {},
+    './CccdQrScanner': { CccdQrScanner: () => null },
     './cccdValidator': {},
     '../../../../../supabase/functions/_shared/passportName': load('../../../../supabase/functions/_shared/passportName.ts'),
     './locationService': {},

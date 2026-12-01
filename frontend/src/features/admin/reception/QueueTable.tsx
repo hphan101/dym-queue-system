@@ -6,10 +6,8 @@ import {
   ArrowUturnLeftIcon,
 } from '@heroicons/react/24/outline';
 
-import { Badge } from '@/components/ui/badge';
-
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { QueueStatusTabs, type QueueStatusFilter } from '../shared/QueueStatusTabs';
 import type { BranchCode } from '../../../types/domain';
 import { STATUS_META, type QueueStatus } from './queueConstants';
 import { usePrintStatus } from '../registrations/usePrintStatus';
@@ -42,8 +40,8 @@ export interface RegistrationRow {
 }
 
 interface QueueTableProps {
-  statusFilter: TableStatusFilter;
-  onStatusFilterChange: (status: TableStatusFilter) => void;
+  statusFilter: QueueStatusFilter;
+  onStatusFilterChange: (status: QueueStatusFilter) => void;
   filteredRows: RegistrationRow[];
   query: string;
   resultQuery: string;
@@ -58,8 +56,6 @@ interface QueueTableProps {
   today: string;
   onReturnToWaiting: (row: RegistrationRow) => void;
 }
-
-type TableStatusFilter = 'all' | 'waiting' | 'called';
 
 export function QueueTable({
   statusFilter,
@@ -304,63 +300,12 @@ export function QueueTable({
 
         {/* Quick Filter Tabs & Search Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Status Quick Filter Tabs (shadcn Tabs + Badge) */}
-          <Tabs
+          <QueueStatusTabs
             value={statusFilter}
-            onValueChange={(value) => onStatusFilterChange(value as TableStatusFilter)}
-          >
-            <TabsList
-              aria-label="Lọc theo trạng thái"
-              className="h-9 bg-muted p-1"
-            >
-              <TabsTrigger
-                value="all"
-                className="h-7 gap-1.5 px-3 text-xs font-medium"
-              >
-                <span>Tất cả</span>
-                <Badge
-                  variant="secondary"
-                  className="h-5 min-w-5 justify-center rounded-full bg-foreground/[0.06] px-1.5 text-[11px] font-semibold tabular-nums text-muted-foreground shadow-none group-data-[state=active]:bg-muted group-data-[state=active]:text-foreground"
-                >
-                  {tabCounts.all}
-                </Badge>
-              </TabsTrigger>
-
-              <TabsTrigger
-                value="waiting"
-                className="h-7 gap-1.5 px-3 text-xs font-medium"
-              >
-                <span
-                  className="size-1.5 rounded-full bg-amber-500"
-                  aria-hidden="true"
-                />
-                <span>Chờ gọi</span>
-                <Badge
-                  variant="secondary"
-                  className="h-5 min-w-5 justify-center rounded-full bg-foreground/[0.06] px-1.5 text-[11px] font-semibold tabular-nums text-muted-foreground shadow-none group-data-[state=active]:bg-muted group-data-[state=active]:text-foreground"
-                >
-                  {tabCounts.waiting}
-                </Badge>
-              </TabsTrigger>
-
-              <TabsTrigger
-                value="called"
-                className="h-7 gap-1.5 px-3 text-xs font-medium"
-              >
-                <span
-                  className="size-1.5 rounded-full bg-emerald-500"
-                  aria-hidden="true"
-                />
-                <span>Đã gọi</span>
-                <Badge
-                  variant="secondary"
-                  className="h-5 min-w-5 justify-center rounded-full bg-foreground/[0.06] px-1.5 text-[11px] font-semibold tabular-nums text-muted-foreground shadow-none group-data-[state=active]:bg-muted group-data-[state=active]:text-foreground"
-                >
-                  {tabCounts.called}
-                </Badge>
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+            onValueChange={onStatusFilterChange}
+            counts={tabCounts}
+            label="Lọc theo trạng thái"
+          />
 
           {/* Search Box (shadcn Input + Clear Button / Kbd) */}
           <SearchField

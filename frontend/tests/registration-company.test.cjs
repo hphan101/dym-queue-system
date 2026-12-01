@@ -21,6 +21,24 @@ const api = load('supabase/functions/_shared/registrationPayload.ts', {
 });
 const validCustomer = { branch: 'q1', fullName: 'NGUYEN VAN A', phoneNumber: '0901234567', birthDate: '2000-01-01', gender: 'Nam', cccd: 'B1234567', province: 'Hà Nội', ward: 'Cầu Giấy', addressDetail: '123 đường A' };
 
+test('citizen ID QR reads the four form fields before form validation', () => {
+  const { parseCccdQr } = load('frontend/src/features/registration/form/cccdQr.ts');
+  const expected = { cccd: '001300000000', fullName: 'NGUYỄN THỊ A', birthDate: '2000-02-29', gender: 'Nữ' };
+  for (const previousId of ['000000000|', '|', '', '000000000|001300000001|', '|001300000001|']) {
+    assert.deepEqual(parseCccdQr(`001300000000|${previousId}Nguyễn Thị A|29022000|Nữ|Địa chỉ thử|01072024`), expected);
+  }
+  assert.deepEqual(parseCccdQr('001300000000||Nguyễn Thị A|29/02/2000|Nữ|Địa chỉ thử|01072024'), expected);
+  const mismatched = parseCccdQr('001200000000||Nguyễn Thị A|29022000|Nữ|Địa chỉ thử|01072024');
+  assert.deepEqual(mismatched, { ...expected, cccd: '001200000000' });
+  const { validateVietnamCccd } = load('frontend/src/features/registration/form/cccdValidator.ts');
+  assert.match(validateVietnamCccd(mismatched), /không khớp/);
+  for (const invalidCode of [
+    'https://example.com/register',
+    '001300000000||Nguyễn Thị A|30022000|Nữ|Địa chỉ thử|01072024',
+    '001300000000||Nguyễn Thị A|29022000|Nữ',
+  ]) assert.equal(parseCccdQr(invalidCode), null);
+});
+
 test('company checkups require a nonblank company in both the form policy and registration API', () => {
   for (const reason of [constants.CHECKUP_REASONS[0], 'Khám sức khỏe định kì theo công ty']) {
     assert.equal(constants.requiresCompanyName(reason), true);

@@ -1,7 +1,15 @@
-import { columnLetter, createZipArchive, escapeXml, neutralizeSpreadsheetFormula } from '../../../lib/xlsx';
+import {
+  columnLetter,
+  createWorkbookEntries,
+  createZipArchive,
+  downloadXlsx,
+  escapeXml,
+  neutralizeSpreadsheetFormula,
+} from '../../../lib/xlsx';
 import { formatQueueNumber } from '../../../lib/queueNumber';
 import type { BranchCode } from '../../../types/domain';
-import { getDefaultTargetPaymentByReason } from '../../registration/tt25Types';
+import { getDefaultTargetPaymentByReason, type TT25TargetPaymentInfo } from '../../registration/tt25Types';
+import { getRegistrationCheckupReason } from './buildPrintData';
 import type { RegistrationDetails } from './types';
 import {
   calculateAge,
@@ -10,18 +18,7 @@ import {
   formatRegistrationTime,
 } from '../shared/adminFormatters';
 
-function formatTargetPaymentText(row: RegistrationDetails): string {
-  const extras = row.tt25_data ?? {};
-  const defaultReason = row.company_name?.trim()
-    ? 'Khám sức khỏe định kỳ theo công ty'
-    : 'Khám sức khỏe cá nhân tự nguyện';
-  const resolvedReason =
-    extras.checkupReason && extras.checkupReason !== 'Khám sức khỏe tổng quát'
-      ? extras.checkupReason
-      : defaultReason;
-  const tp =
-    extras.targetPayment ?? getDefaultTargetPaymentByReason(resolvedReason);
-
+function formatTargetPaymentText(tp: TT25TargetPaymentInfo): string {
   const targetStr = tp.targetGroup === '16' ? 'Công ty' : 'Cá nhân';
 
   let payStr = 'Tự chi trả';
@@ -116,13 +113,8 @@ export function exportRegistrationsToExcel({
     const excelRowIdx = index + 2;
     const extras = row.tt25_data ?? {};
     const age = calculateAge(row.birth_date);
-    const defaultReason = row.company_name?.trim()
-      ? 'Khám sức khỏe định kỳ theo công ty'
-      : 'Khám sức khỏe cá nhân tự nguyện';
-    const resolvedReason =
-      extras.checkupReason && extras.checkupReason !== 'Khám sức khỏe tổng quát'
-        ? extras.checkupReason
-        : defaultReason;
+    const resolvedReason = getRegistrationCheckupReason(row);
+    const targetPayment = extras.targetPayment ?? getDefaultTargetPaymentByReason(resolvedReason);
 
     const wpWard = extras.workplaceWard || '';
     const wpProv = extras.workplaceProvince || '';
@@ -152,7 +144,7 @@ export function exportRegistrationsToExcel({
         val: formatFullAddress(row.address_detail, row.ward, row.province),
       },
       { val: resolvedReason },
-      { val: formatTargetPaymentText(row) },
+      { val: formatTargetPaymentText(targetPayment) },
       { val: row.reception_note || '' },
     ];
 
@@ -227,52 +219,6 @@ export function exportRegistrationsToExcel({
   </cellXfs>
 </styleSheet>`;
 
-  const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <sheets>
-    <sheet name="Danh sach tiep nhan" sheetId="1" r:id="rId1"/>
-  </sheets>
-</workbook>`;
-
-  const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
-</Relationships>`;
-
-  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
-</Relationships>`;
-
-  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
-</Types>`;
-
-  const encoder = new TextEncoder();
-  const zipBytes = createZipArchive([
-    { name: '[Content_Types].xml', data: encoder.encode(contentTypesXml) },
-    { name: '_rels/.rels', data: encoder.encode(rootRelsXml) },
-    { name: 'xl/workbook.xml', data: encoder.encode(workbookXml) },
-    { name: 'xl/_rels/workbook.xml.rels', data: encoder.encode(workbookRelsXml) },
-    { name: 'xl/styles.xml', data: encoder.encode(stylesXml) },
-    { name: 'xl/worksheets/sheet1.xml', data: encoder.encode(sheetXml) },
-  ]);
-
-  const blob = new Blob([zipBytes as unknown as BlobPart], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `DS-Tiep-Nhan_${branch.toUpperCase()}_${date}.xlsx`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  const entries = createWorkbookEntries([{ name: 'Danh sach tiep nhan', xml: sheetXml }], stylesXml);
+  downloadXlsx(createZipArchive(entries), `DS-Tiep-Nhan_${branch.toUpperCase()}_${date}.xlsx`);
 }

@@ -122,7 +122,7 @@ export async function appendTT25OriginalPdf(data: TT25RegistrationData, session:
     }
   }
   // Hanoi Work Permit ends with an unprinted reverse side for duplex printing.
-  drawPdfPageNumbers(info.key === 'hn_wp' ? pages.slice(0, -1) : pages, fonts.bold);
+  drawPdfPageNumbers(info.key === 'hn_wp' ? pages.slice(0, -1) : pages, fonts.bold, 'number-only');
 }
 
 export async function appendTT25PrintPdf(data: TT25RegistrationData, session: PdfPrintSession): Promise<void> {

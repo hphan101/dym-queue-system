@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "workflow",
+  "quality": "showcase",
+  "specification": {
+    "path": "D:\\FIGHT\\QueueSystem - Copy\\.archify\\workflow-luong-dym-20261128-134936\\candidate.json",
+    "sha256": "47982bdb5885b6cd333187a1b4b314675156e0588363b204de658ac1ecae7225",
+    "bytes": 14418
+  },
+  "artifact": {
+    "path": "D:\\FIGHT\\QueueSystem - Copy\\.archify\\workflow-luong-dym-20261128-134936\\luong-dym.html",
+    "sha256": "26a58f9c16b23054ee9cb245ea695193df75588c484016305d1736c9370aa438",
+    "bytes": 959522
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "D:\\FIGHT\\QueueSystem - Copy\\.archify\\workflow-luong-dym-20261128-134936\\review-2\\luong-dym.finalize.json",
+    "summaryReceipt": "D:\\FIGHT\\QueueSystem - Copy\\.archify\\workflow-luong-dym-20261128-134936\\review-2\\luong-dym.finalize-summary.json",
+    "browserCheckReceipt": "D:\\FIGHT\\QueueSystem - Copy\\.archify\\workflow-luong-dym-20261128-134936\\review-2\\luong-dym.browser-check.json"
+  },
+  "repositoryReferences": {
+    "status": "verified",
+    "revision": "94386cc9487caa920bfae43a62a137a48db1152d",
+    "count": 33
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.3.2",
+    "availableVersion": "3.3.2",
+    "releaseNotes": null,
+    "checkedAt": "2026-11-28T06:50:38.899Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 5772,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fetchRosterAssignmentChanges } from '../data/rosterService';
@@ -26,10 +27,10 @@ export function RosterAssignmentHistory({ assignmentId, defaultOpen = false }: {
       {open && (
         history.isPending ? <Skeleton className="mt-2 h-10" aria-label="Đang tải lịch sử" />
         : history.isError ? (
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-muted-foreground" role="alert">
+          <Alert variant="destructive" className="mt-2 flex flex-wrap items-center gap-2 border-0 bg-transparent p-0 text-muted-foreground">
             Chưa tải được lịch sử
             <Button type="button" variant="outline" size="sm" onClick={() => void history.refetch()}>Thử lại</Button>
-          </div>
+          </Alert>
         ) : history.data.length === 0 ? (
           <p className="mt-2 text-muted-foreground">Ca này chưa đổi người trực.</p>
         ) : (

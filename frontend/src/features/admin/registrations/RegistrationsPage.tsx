@@ -16,7 +16,7 @@ import {
 import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
 import { Building2, Check, ChevronsUpDown, Printer } from 'lucide-react';
 
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
 import { PermissionButton as Button } from '@/features/admin/shared/PermissionButton';
 
@@ -33,7 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { QueueStatusTabs, type QueueStatusFilter } from '../shared/QueueStatusTabs';
 import { DatePicker, MonthPicker } from '@/components/ui/date-picker';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatDateForPrint } from '@/lib/date';
@@ -64,6 +64,7 @@ import './registrations.css';
 import type { StaffIdentity } from '../shared/useStaffIdentity';
 import { useRegistrationDetailsQuery } from './useRegistrationDetailsQuery';
 import { useAdminScope } from '../shared/useAdminScope';
+import { useSearchShortcut } from '../shared/useSearchShortcut';
 import {
   markRegistrationPrinted,
   usePrintStatus,
@@ -77,9 +78,12 @@ import {
   type CustomerNotificationItem,
 } from '../shared/CustomerNoticeModal';
 import { RealtimeConnectionAlert } from '../shared/RealtimeConnectionAlert';
+import { affectsQueueDate, queueRealtimeTopic } from '../shared/queueRealtime';
 import { RegistrationDetailModal } from './RegistrationDetailModal';
 import { RegistrationsTable } from './RegistrationsTable';
-import type { RegistrationDetails, RegistrationStatusTab } from './types';
+import { fetchReceptionNoteLocks, receptionNoteLocksEnabled } from './receptionNotes';
+import { useStaffPermissions } from '../shared/useStaffPermissions';
+import type { RegistrationDetails } from './types';
 import type { BulkPrintMode } from '../../registration/printing/bulkPrintPdf';
 
 export type { RegistrationDetails };
@@ -110,7 +114,7 @@ export function RegistrationsPage({
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [statusFilter, setStatusFilter] =
-    useState<RegistrationStatusTab>('all');
+    useState<QueueStatusFilter>('all');
   const [printFilter, setPrintFilter] = useState<
     'all' | 'unprinted' | 'partial' | 'printed'
   >('all');
@@ -138,14 +142,11 @@ export function RegistrationsPage({
     useState<CustomerNotificationItem | null>(null);
 
   const noticeTimer = useRef<number | null>(null);
-  const realtimeRefetchTimer = useRef<number | null>(null);
-  const hasPendingRealtimeRefetch = useRef(false);
+  const hasOpenedRealtime = useRef(false);
   const companySearchInputRef = useRef<HTMLInputElement | null>(null);
   const pageHeaderRef = useRef<HTMLElement>(null);
   const registryToolbarRef = useRef<HTMLDivElement>(null);
   const bulkToolbarRef = useRef<HTMLDivElement>(null);
-  const isActiveTabRef = useRef(isActiveTab);
-  isActiveTabRef.current = isActiveTab;
   const searchInputId = useId();
   const branchId = branchIds[branch];
 
@@ -166,6 +167,7 @@ export function RegistrationsPage({
     branch,
     branchId,
     date,
+    enabled: isActiveTab,
   });
 
   const hasAvailableBranches = Object.keys(branchIds).length > 0;
@@ -180,6 +182,18 @@ export function RegistrationsPage({
 
   const { getStatus } = usePrintStatus();
   const rows = useMemo(() => fetchedRows ?? [], [fetchedRows]);
+  const { can } = useStaffPermissions();
+  const { data: noteLocks } = useQuery({
+    queryKey: ['registrationNoteLocks', branchId, date],
+    queryFn: () => fetchReceptionNoteLocks(branchId!, date),
+    enabled: receptionNoteLocksEnabled && isActiveTab && Boolean(branchId) && rows.length > 0 && can('registrations', 'update'),
+    refetchInterval: 15_000,
+    retry: false,
+  });
+  const lockedNoteIds = useMemo(() => new Set(noteLocks), [noteLocks]);
+  const refreshNoteLocks = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ['registrationNoteLocks', branchId, date] });
+  }, [branchId, date, queryClient]);
   const error = queryError
     ? 'Không thể tải danh sách đăng ký. Vui lòng thử lại.'
     : null;
@@ -265,15 +279,10 @@ export function RegistrationsPage({
   useEffect(() => {
     if (!isActiveTab) return;
     document.title = `Danh Sách Tiếp Nhận | ${BRANCH_NAMES[branch]} - DYM Medical Center`;
-    if (hasPendingRealtimeRefetch.current) {
-      hasPendingRealtimeRefetch.current = false;
-      void queryClient.invalidateQueries({
-        queryKey: ['registrationDetails', branch, date],
-      });
-    }
-  }, [branch, date, isActiveTab, queryClient]);
+  }, [branch, isActiveTab]);
 
   useEffect(() => {
+    if (!isActiveTab) return;
     const handleOnline = () => setConnectionState('connecting');
     const handleOffline = () => setConnectionState('offline');
 
@@ -284,51 +293,33 @@ export function RegistrationsPage({
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, []);
+  }, [isActiveTab]);
 
-  // Global search keyboard shortcut '/'
-  useEffect(() => {
-    if (!isActiveTab) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key === '/' &&
-        document.activeElement?.tagName !== 'INPUT' &&
-        document.activeElement?.tagName !== 'TEXTAREA' &&
-        !event.metaKey &&
-        !event.ctrlKey
-      ) {
-        event.preventDefault();
-        const searchInput = document.getElementById(searchInputId);
-        searchInput?.focus();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isActiveTab, searchInputId]);
+  useSearchShortcut(searchInputId, isActiveTab);
 
   // Supabase Realtime subscription for incoming registrations
   useEffect(() => {
-    if (!branchId) return;
+    if (!isActiveTab || !branchId) return;
 
-    let refreshOnSubscribe = false;
+    let isCurrentChannel = true;
+    let refreshOnSubscribe = hasOpenedRealtime.current;
+    let refetchTimer: number | undefined;
+    hasOpenedRealtime.current = true;
+    setConnectionState(navigator.onLine ? 'connecting' : 'offline');
+    setNewRegistrationNotice(null);
     const scheduleRegistrationsInvalidation = () => {
-      if (!isActiveTabRef.current) {
-        hasPendingRealtimeRefetch.current = true;
-        return;
-      }
-      if (realtimeRefetchTimer.current !== null) return;
-      realtimeRefetchTimer.current = window.setTimeout(() => {
-        realtimeRefetchTimer.current = null;
+      if (refetchTimer !== undefined) return;
+      refetchTimer = window.setTimeout(() => {
+        refetchTimer = undefined;
         void queryClient.invalidateQueries({
           queryKey: ['registrationDetails', branch, date],
+          exact: true,
         });
       }, REALTIME_REFETCH_DEBOUNCE_MS);
     };
 
     const channel = supabase
-      .channel(`registrations-page:${branchId}:${date}`)
+      .channel(queueRealtimeTopic('registrations-page', branchId, date))
       .on(
         'postgres_changes',
         {
@@ -339,8 +330,8 @@ export function RegistrationsPage({
           select: REALTIME_REGISTRATION_COLUMNS,
         },
         (payload) => {
+          if (!isCurrentChannel || !affectsQueueDate(payload, date)) return;
           if (
-            isActiveTabRef.current &&
             String(payload.new.queue_date ?? '') === date &&
             typeof payload.new.queue_number === 'number'
           ) {
@@ -371,29 +362,32 @@ export function RegistrationsPage({
           filter: `branch_id=eq.${branchId}`,
           select: REALTIME_REGISTRATION_COLUMNS,
         },
-        () => {
-          scheduleRegistrationsInvalidation();
+        (payload) => {
+          if (isCurrentChannel && affectsQueueDate(payload, date)) scheduleRegistrationsInvalidation();
         },
       )
       .subscribe((status) => {
+        if (!isCurrentChannel) return;
         if (status === 'SUBSCRIBED') {
           setConnectionState('connected');
           if (refreshOnSubscribe) scheduleRegistrationsInvalidation();
           refreshOnSubscribe = true;
-        } else if (status === 'TIMED_OUT' || status === 'CHANNEL_ERROR') {
-          setConnectionState('disconnected');
+        } else if (status === 'TIMED_OUT' || status === 'CHANNEL_ERROR' || status === 'CLOSED') {
+          setConnectionState(navigator.onLine ? 'disconnected' : 'offline');
           refreshOnSubscribe = true;
         }
       });
 
     return () => {
-      if (realtimeRefetchTimer.current !== null) {
-        window.clearTimeout(realtimeRefetchTimer.current);
-        realtimeRefetchTimer.current = null;
+      isCurrentChannel = false;
+      if (noticeTimer.current !== null) {
+        window.clearTimeout(noticeTimer.current);
+        noticeTimer.current = null;
       }
+      window.clearTimeout(refetchTimer);
       void supabase.removeChannel(channel);
     };
-  }, [branch, branchId, date, queryClient]);
+  }, [branch, branchId, date, isActiveTab, queryClient]);
 
   // Breakdown statistics
   const tabCounts = useMemo(() => {
@@ -574,10 +568,19 @@ export function RegistrationsPage({
     () => (
       <RegistrationsTable
         rows={filteredRows}
+        lockedNoteIds={lockedNoteIds}
+        onNoteLocksChanged={refreshNoteLocks}
+        isActiveTab={isActiveTab}
         onNoteSaved={(id, note) => {
           queryClient.setQueryData<RegistrationDetails[]>(['registrationDetails', branch, date],
             (current) => current?.map((row) => row.id === id ? { ...row, reception_note: note } : row));
           void queryClient.invalidateQueries({ queryKey: ['registrationDetails', branch, date] });
+        }}
+        onRefreshNote={async (id) => {
+          const { data } = await refetchRegistrations({ throwOnError: true });
+          const row = data?.find((registration) => registration.id === id);
+          if (!row) throw new Error('Không tìm thấy hồ sơ trong danh sách mới nhất.');
+          return row.reception_note ?? '';
         }}
         searchQuery={deferredQuery}
         checkedIds={checkedIds}
@@ -587,7 +590,7 @@ export function RegistrationsPage({
         onPrintConsentRow={setConsentModalRow}
       />
     ),
-    [branch, checkedIds, date, deferredQuery, filteredRows, queryClient, toggleChecked],
+    [branch, checkedIds, date, deferredQuery, filteredRows, isActiveTab, lockedNoteIds, queryClient, refetchRegistrations, refreshNoteLocks, toggleChecked],
   );
 
   const exportAnchor = exportDate || date;
@@ -628,7 +631,7 @@ export function RegistrationsPage({
     setIsCompanyMenuOpen(false);
   }, [branch, date]);
 
-  const availableBranches = Object.keys(BRANCH_NAMES) as BranchCode[];
+  const availableBranches = Object.keys(branchIds) as BranchCode[];
 
   return (
     <AdminLayout
@@ -780,65 +783,12 @@ export function RegistrationsPage({
 
             {/* Full-width aligned shadcn/ui Filter & Search Bar */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              {/* Status Filter Tabs (shadcn Tabs + Badge) */}
-              <Tabs
+              <QueueStatusTabs
                 value={statusFilter}
-                onValueChange={(value) =>
-                  setStatusFilter(value as RegistrationStatusTab)
-                }
-              >
-                <TabsList
-                  aria-label="Lọc hồ sơ theo trạng thái"
-                  className="h-9 bg-muted p-1"
-                >
-                  <TabsTrigger
-                    value="all"
-                    className="h-7 gap-1.5 px-3 text-xs font-medium"
-                  >
-                    <span>Tất cả</span>
-                    <Badge
-                      variant="secondary"
-                      className="h-5 min-w-5 justify-center rounded-full bg-foreground/[0.06] px-1.5 text-[11px] font-semibold tabular-nums text-muted-foreground shadow-none group-data-[state=active]:bg-muted group-data-[state=active]:text-foreground"
-                    >
-                      {tabCounts.all}
-                    </Badge>
-                  </TabsTrigger>
-
-                  <TabsTrigger
-                    value="waiting"
-                    className="h-7 gap-1.5 px-3 text-xs font-medium"
-                  >
-                    <span
-                      className="size-1.5 rounded-full bg-amber-500"
-                      aria-hidden="true"
-                    />
-                    <span>Chờ gọi</span>
-                    <Badge
-                      variant="secondary"
-                      className="h-5 min-w-5 justify-center rounded-full bg-foreground/[0.06] px-1.5 text-[11px] font-semibold tabular-nums text-muted-foreground shadow-none group-data-[state=active]:bg-muted group-data-[state=active]:text-foreground"
-                    >
-                      {tabCounts.waiting}
-                    </Badge>
-                  </TabsTrigger>
-
-                  <TabsTrigger
-                    value="called"
-                    className="h-7 gap-1.5 px-3 text-xs font-medium"
-                  >
-                    <span
-                      className="size-1.5 rounded-full bg-emerald-500"
-                      aria-hidden="true"
-                    />
-                    <span>Đã gọi</span>
-                    <Badge
-                      variant="secondary"
-                      className="h-5 min-w-5 justify-center rounded-full bg-foreground/[0.06] px-1.5 text-[11px] font-semibold tabular-nums text-muted-foreground shadow-none group-data-[state=active]:bg-muted group-data-[state=active]:text-foreground"
-                    >
-                      {tabCounts.called}
-                    </Badge>
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
+                onValueChange={setStatusFilter}
+                counts={tabCounts}
+                label="Lọc hồ sơ theo trạng thái"
+              />
 
               {/* Right Filter & Search Controls */}
               <div className="dym-registration-filters">

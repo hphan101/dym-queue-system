@@ -27,6 +27,7 @@ import { FileText, Lock, LockOpen, Trash2, Pencil, Plus, RefreshCw, Upload } fro
 import { useEffect,useId,useMemo,useRef,useState } from 'react';
 import { HighlightText } from '../../shared/HighlightText';
 import { useStaffPermissions } from '../../shared/useStaffPermissions';
+import { useSearchShortcut } from '../../shared/useSearchShortcut';
 import {
 formatVndCurrency,
 generateNextPersonnelCode,
@@ -165,25 +166,7 @@ export function RosterPersonnelPage({
   const [importError, setImportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Global search keyboard shortcut '/'
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key === '/' &&
-        document.activeElement?.tagName !== 'INPUT' &&
-        document.activeElement?.tagName !== 'TEXTAREA' &&
-        !event.metaKey &&
-        !event.ctrlKey
-      ) {
-        event.preventDefault();
-        const searchInput = document.getElementById(searchInputId);
-        searchInput?.focus();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [searchInputId]);
+  useSearchShortcut(searchInputId);
 
   // Set of personnel IDs that have at least one assignment (in current month or historical assignment_count)
   const assignedPersonIds = useMemo(() => {

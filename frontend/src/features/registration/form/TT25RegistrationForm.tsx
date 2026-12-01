@@ -39,7 +39,8 @@ import {
 } from '../tt25Constants';
 import { SearchableSelect } from './SearchableSelect';
 import { BirthDateInput } from './BirthDateInput';
-import { validateVietnamCccd } from './cccdValidator';
+import { CccdQrScanner } from './CccdQrScanner';
+import { validateVietnamCccd, type CccdValidationParams } from './cccdValidator';
 import { hasChineseOrJapaneseCharacters, isValidPassportName, LATIN_NAME_MESSAGE, PASSPORT_NAME_MESSAGE } from '../../../../../supabase/functions/_shared/passportName';
 
 const previewMode = typeof __DYM_CLOUDFLARE_PREVIEW__ !== 'undefined' && __DYM_CLOUDFLARE_PREVIEW__;
@@ -91,7 +92,8 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
   const [pregnancyStatus, setPregnancyStatus] = useState<PregnancyStatus>();
   const pregnancyId = useId();
   const [birthDate, setBirthDate] = useState('');
-  const [ethnicity, setEthnicity] = useState('Kinh');
+  const defaultEthnicity = lang === 'vi' ? 'Kinh' : 'Người nước ngoài';
+  const [ethnicity, setEthnicity] = useState(defaultEthnicity);
   const [bloodGroup, setBloodGroup] = useState('Chưa rõ');
   const [documentNumbers, setDocumentNumbers] = useState({ cccd: '', passport: '' });
   const [insuranceNumber, setInsuranceNumber] = useState('');
@@ -114,6 +116,16 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
     ? PASSPORT_NAME_MESSAGE[lang]
     : hasChineseOrJapaneseCharacters(fullName) ? LATIN_NAME_MESSAGE[lang] : '';
   const cccd = documentNumbers[identityDocumentType];
+  const validateDocument = (changes: Partial<Pick<CccdValidationParams, 'cccd' | 'gender' | 'birthDate'>> = {}) =>
+    validateVietnamCccd({
+      cccd,
+      gender,
+      birthDate,
+      ...changes,
+      identityDocumentType,
+      lang,
+      allowPreviewCode: previewMode,
+    });
   const identityLabel = isPassport
     ? (text('Số hộ chiếu', 'Passport number', 'パスポート番号'))
     : (text('Số CCCD', 'Citizen ID (CCCD)', 'ベトナムの身分証明書番号（CCCD）'));
@@ -288,14 +300,7 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
       newErrors.pregnancyStatus = text('Vui lòng chọn tình trạng mang thai', 'Please select your pregnancy status', '妊娠の状況を選択してください。');
     }
 
-    const cccdError = validateVietnamCccd({
-      allowPreviewCode: previewMode,
-      identityDocumentType,
-      cccd,
-      gender,
-      birthDate,
-      lang,
-    });
+    const cccdError = validateDocument();
     if (cccdError) {
       newErrors.cccd = cccdError;
     } else if (isPassport && (cccd.trim().normalize('NFC').toUpperCase().length > 100 || CONTROL_CHARACTERS.test(cccd.trim()))) {
@@ -394,7 +399,7 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
       fullName: fullName.trim().toUpperCase(),
       gender,
       birthDate,
-      ethnicity: ethnicity.trim() || 'Kinh',
+      ethnicity: ethnicity.trim() || defaultEthnicity,
       pregnancyStatus: gender === 'Nữ' ? pregnancyStatus : undefined,
       bloodGroup: bloodGroup.trim() || 'Chưa rõ',
       cccd: cccd.trim().toUpperCase(),
@@ -551,6 +556,27 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
             </AlertDescription>
           </Alert>
 
+          {!isPassport && (
+            <CccdQrScanner
+              lang={lang}
+              hasEnteredDetails={Boolean(fullName.trim() || cccd.trim() || birthDate || gender !== 'Nam')}
+              onApply={(fields) => {
+                setFullName(fields.fullName);
+                setBirthDate(fields.birthDate);
+                setGender(fields.gender);
+                setDocumentNumbers((prev) => ({ ...prev, cccd: fields.cccd }));
+                if (fields.gender === 'Nam') setPregnancyStatus(undefined);
+                setErrors((prev) => ({
+                  ...prev,
+                  fullName: '',
+                  birthDate: '',
+                  cccd: validateDocument(fields) || '',
+                  pregnancyStatus: fields.gender === 'Nam' ? '' : prev.pregnancyStatus,
+                }));
+              }}
+            />
+          )}
+
           {/* Họ và tên */}
           <div>
             <label htmlFor={fullNameId} className="block text-xs font-semibold text-slate-700 mb-1">
@@ -600,14 +626,7 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
                         setErrors((prev) => ({ ...prev, pregnancyStatus: '' }));
                       }
                       if (cccd.trim().length === 12) {
-                        const err = validateVietnamCccd({
-                          allowPreviewCode: previewMode,
-                          identityDocumentType,
-                          cccd,
-                          gender: g,
-                          birthDate,
-                          lang,
-                        });
+                        const err = validateDocument({ gender: g });
                         setErrors((prev) => ({ ...prev, cccd: err || '' }));
                       }
                     }}
@@ -635,14 +654,7 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
                   setErrors((prev) => {
                     const nextCccdErr =
                       cccd.trim().length === 12
-                        ? validateVietnamCccd({
-                          allowPreviewCode: previewMode,
-                            identityDocumentType,
-                            cccd,
-                            gender,
-                            birthDate: val,
-                            lang,
-                          }) || ''
+                        ? validateDocument({ birthDate: val }) || ''
                         : prev.cccd;
                     return {
                       ...prev,
@@ -762,14 +774,7 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
                   const nextVal = e.target.value.toUpperCase();
                   setDocumentNumbers((prev) => ({ ...prev, [identityDocumentType]: nextVal }));
                   if (!isPassport && nextVal.trim().length === 12) {
-                    const err = validateVietnamCccd({
-                      allowPreviewCode: previewMode,
-                      identityDocumentType,
-                      cccd: nextVal,
-                      gender,
-                      birthDate,
-                      lang,
-                    });
+                    const err = validateDocument({ cccd: nextVal });
                     setErrors((prev) => ({ ...prev, cccd: err || '' }));
                   } else if (errors.cccd) {
                     setErrors((prev) => ({ ...prev, cccd: '' }));
@@ -777,14 +782,7 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
                 }}
                 onBlur={() => {
                   if (!isPassport && cccd.trim()) {
-                    const err = validateVietnamCccd({
-                      allowPreviewCode: previewMode,
-                      identityDocumentType,
-                      cccd,
-                      gender,
-                      birthDate,
-                      lang,
-                    });
+                    const err = validateDocument();
                     setErrors((prev) => ({ ...prev, cccd: err || '' }));
                   }
                 }}

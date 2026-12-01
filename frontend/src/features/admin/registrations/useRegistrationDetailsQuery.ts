@@ -14,14 +14,16 @@ export function useRegistrationDetailsQuery({
   branch,
   branchId,
   date,
+  enabled = true,
 }: {
   branch: BranchCode;
   branchId: string | undefined;
   date: string;
+  enabled?: boolean;
 }) {
   return useQuery<RegistrationDetails[], Error>({
     queryKey: ['registrationDetails', branch, date],
-    enabled: Boolean(branchId),
+    enabled: enabled && Boolean(branchId),
     queryFn: async () => {
       if (!branchId) {
         throw new Error('BRANCH_UNAVAILABLE');

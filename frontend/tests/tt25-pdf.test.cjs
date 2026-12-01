@@ -84,6 +84,10 @@ test('TT25 fills 8/12/12-page PDFs and all 22 history answers', async () => {
       const result = await service.generateTT25OriginalPdf(data);
       try {
         assert.equal((await PDFDocument.load(await result.blob.arrayBuffer())).getPageCount(), pages);
+        const copies = service.getTT25PrintCopies(data);
+        const numbers = Array.from({ length: pages / copies }, (_, index) => String(index + 1));
+        assert.deepEqual(drawn.filter(({ options }) => options.y === 26 && options.size === 10).map(({ text }) => text),
+          Array.from({ length: copies }, () => numbers).flat());
         assert.equal(lines, reason === 'Work Permit' ? 104 : 54);
         if (reason !== 'Work Permit') {
           const point = layout[service.getTT25TemplateInfo(data).key].checks.pregnancyStatus.suspected;
@@ -130,15 +134,19 @@ test('Hanoi templates fill all history answers and keep only WP duplex padding',
   const service = loadService();
   const original = PDFPage.prototype.drawText;
   const originalLine = PDFPage.prototype.drawLine;
-  let texts = [], lines = 0;
-  PDFPage.prototype.drawText = function (text, options) { texts.push(text); return original.call(this, text, options); };
+  let texts = [], pageNumbers = [], lines = 0;
+  PDFPage.prototype.drawText = function (text, options) {
+    texts.push(text);
+    if (options.y === 26 && options.size === 10) pageNumbers.push(text);
+    return original.call(this, text, options);
+  };
   PDFPage.prototype.drawLine = function (...args) { lines++; return originalLine.apply(this, args); };
   try {
     for (const [language, reason, expected, copies, blank] of [
       ['vi', customer.checkupReason, 8, 1, false], ['en', customer.checkupReason, 12, 1, false],
       ['vi', 'Work Permit', 12, 2, true], ['en', 'Work Permit', 12, 2, true],
     ]) {
-      texts = []; lines = 0;
+      texts = []; pageNumbers = []; lines = 0;
       const data = { ...customer, branch: 'hn', language, checkupReason: reason };
       const info = service.getTT25TemplateInfo(data);
       const template = layout[info.key];
@@ -152,10 +160,9 @@ test('Hanoi templates fill all history answers and keep only WP duplex padding',
         assert.equal(texts.includes(customer.workplace), reason === 'Work Permit', 'Hanoi corporate TT25 omits company names in both languages');
         for (const text of ['NGUYỄN THỊ MINH ANH', '001195012345', 'Đái tháo đường', 'Dị ứng thời tiết', 'Vitamin D, mỗi ngày một viên', 'Sinh thường năm 2020']) assert.ok(texts.includes(text), `${info.key}: ${text}`);
         assert.equal(texts.includes(customer.email), reason !== 'Work Permit', 'print email when the existing template has a field');
-        if (blank) {
-          const numbers = Array.from({ length: 11 }, (_, index) => `Trang ${index + 1}/11`);
-          assert.deepEqual(texts.filter((text) => text.startsWith('Trang ')), [...numbers, ...numbers]);
-        }
+        const numberedPages = blank ? expected - 1 : expected;
+        const numbers = Array.from({ length: numberedPages }, (_, index) => String(index + 1));
+        assert.deepEqual(pageNumbers, Array.from({ length: copies }, () => numbers).flat());
         for (let page = 0; page < pdf.getPageCount(); page++) {
           const empty = (pdf.getPage(page).node.Contents()?.asArray().length ?? 0) === 0;
           assert.equal(empty, blank && page % expected === expected - 1, `unexpected blank at ${info.key} page ${page}`);

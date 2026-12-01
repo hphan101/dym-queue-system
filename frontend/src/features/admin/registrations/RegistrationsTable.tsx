@@ -26,6 +26,10 @@ export interface RegistrationsTableProps {
   checkedIds?: Set<string>;
   onToggleChecked?: (ids: string[], checked: boolean) => void;
   onNoteSaved: (id: string, note: string) => void;
+  onRefreshNote: (id: string) => Promise<string>;
+  lockedNoteIds?: ReadonlySet<string>;
+  onNoteLocksChanged?: () => void;
+  isActiveTab?: boolean;
 }
 
 export const RegistrationsTable: FC<RegistrationsTableProps> = ({
@@ -37,6 +41,10 @@ export const RegistrationsTable: FC<RegistrationsTableProps> = ({
   checkedIds,
   onToggleChecked,
   onNoteSaved,
+  onRefreshNote,
+  lockedNoteIds,
+  onNoteLocksChanged,
+  isActiveTab,
 }) => {
   const { getStatus } = usePrintStatus();
   const selectionAnchor = useRef<string | null>(null);
@@ -157,7 +165,16 @@ export const RegistrationsTable: FC<RegistrationsTableProps> = ({
                 </td>
 
                 <td className="w-44 min-w-44 max-w-44">
-                  <ReceptionNoteCell id={row.id} name={row.full_name} value={row.reception_note ?? ''} onSaved={(note) => onNoteSaved(row.id, note)} />
+                  <ReceptionNoteCell
+                    id={row.id}
+                    name={row.full_name}
+                    value={row.reception_note ?? ''}
+                    locked={lockedNoteIds?.has(row.id)}
+                    active={isActiveTab}
+                    onLocksChanged={onNoteLocksChanged}
+                    onSaved={(note) => onNoteSaved(row.id, note)}
+                    onRefreshNote={() => onRefreshNote(row.id)}
+                  />
                 </td>
 
                 {/* Contact & ID */}

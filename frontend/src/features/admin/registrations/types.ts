@@ -42,5 +42,3 @@ export interface RegistrationDetails {
   last_called_at: string | null;
   tt25_data?: TT25StoredExtras | null;
 }
-
-export type RegistrationStatusTab = 'all' | 'waiting' | 'called';

@@ -5,10 +5,11 @@ import { buildSettlementRows, type SettlementFilters } from '../settlement/settl
 import type { buildCampaignSettlementRows } from '../settlement/campaignSettlementRows';
 import {
   columnLetter,
+  createWorkbookEntries,
   createZipArchive,
+  downloadXlsx,
   escapeXml,
   neutralizeSpreadsheetFormula,
-  type ZipEntry,
 } from '../../../../lib/xlsx';
 import {
   ROLE_SHORT_LABELS,
@@ -99,83 +100,7 @@ function triggerXlsxDownload(
   sheets: Array<{ name: string; xml: string }>,
   filename: string,
 ): void {
-  const encoder = new TextEncoder();
-  const stylesXml = buildStylesXml();
-
-  const sheetTags = sheets
-    .map(
-      (s, i) =>
-        `<sheet name="${escapeXml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`,
-    )
-    .join('');
-
-  const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <sheets>${sheetTags}</sheets>
-</workbook>`;
-
-  const sheetRels = sheets
-    .map(
-      (_, i) =>
-        `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`,
-    )
-    .join('');
-
-  const stylesRelId = `rId${sheets.length + 1}`;
-  const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  ${sheetRels}
-  <Relationship Id="${stylesRelId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
-</Relationships>`;
-
-  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
-</Relationships>`;
-
-  const sheetOverrides = sheets
-    .map(
-      (_, i) =>
-        `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
-    )
-    .join('');
-
-  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-  ${sheetOverrides}
-  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
-</Types>`;
-
-  const entries: ZipEntry[] = [
-    { name: '[Content_Types].xml', data: encoder.encode(contentTypesXml) },
-    { name: '_rels/.rels', data: encoder.encode(rootRelsXml) },
-    { name: 'xl/workbook.xml', data: encoder.encode(workbookXml) },
-    {
-      name: 'xl/_rels/workbook.xml.rels',
-      data: encoder.encode(workbookRelsXml),
-    },
-    { name: 'xl/styles.xml', data: encoder.encode(stylesXml) },
-    ...sheets.map((s, i) => ({
-      name: `xl/worksheets/sheet${i + 1}.xml`,
-      data: encoder.encode(s.xml),
-    })),
-  ];
-
-  const zipBytes = createZipArchive(entries);
-  const blob = new Blob([zipBytes as unknown as BlobPart], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  downloadXlsx(createZipArchive(createWorkbookEntries(sheets, buildStylesXml())), filename);
 }
 
 export function exportCampaignSettlementExcel(month: string, rows: ReturnType<typeof buildCampaignSettlementRows>, scope: 'month' | 'filtered' = 'filtered'): void {

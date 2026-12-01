@@ -113,7 +113,7 @@ test('bulk printing shares fonts, saves once and retains mixed-template order an
   PDFDocument.prototype.save = function (...args) { saves++; return originalSave.apply(this, args); };
   PDFPage.prototype.drawText = function (text, options) {
     if (text.startsWith('PATIENT ')) names.push([text, this.doc.getPages().indexOf(this)]);
-    if (text.startsWith('Trang ')) numbers.push([text, this.doc.getPages().indexOf(this)]);
+    if (options.y === 26 && options.size === 10) numbers.push([text, this.doc.getPages().indexOf(this)]);
     return originalDraw.call(this, text, options);
   };
   let url;
@@ -129,10 +129,16 @@ test('bulk printing shares fonts, saves once and retains mixed-template order an
     assert.deepEqual(progress, [[1,4],[2,4],[3,4],[4,4]]);
     const pdf = await PDFDocument.load(await (await fetch(url)).arrayBuffer());
     assert.equal(pdf.getPageCount(), 64); // 10 + 16 + 28 + 10
-    assert.deepEqual(numbers, [2, 8, 4, 12, 4, 12, 12, 2, 8].flatMap((count, set, counts) => {
-      const offset = counts.slice(0, set).reduce((total, length) => total + length, 0);
-      return Array.from({ length: count }, (_, index) => [`Trang ${index + 1}/${count}`, offset + index]);
-    }));
+    const sets = [[2, 'consent'], [8, 'tt25'], [4, 'consent'], [12, 'tt25'], [4, 'consent'], [12, 'tt25'], [12, 'tt25'], [2, 'consent'], [8, 'tt25']];
+    let offset = 0;
+    const expectedNumbers = sets.flatMap(([count, type]) => {
+      const result = Array.from({ length: count }, (_, index) => [
+        type === 'consent' ? `Trang ${index + 1}/${count}` : String(index + 1), offset + index,
+      ]);
+      offset += count;
+      return result;
+    });
+    assert.deepEqual(numbers, expectedNumbers);
     for (const [name, start, end] of [['PATIENT A',0,10],['PATIENT B',10,26],['PATIENT C',26,54],['PATIENT D',54,64]]) {
       const pages = names.filter(([text]) => text === name).map(([, page]) => page);
       assert.ok(pages.length > 0, name);

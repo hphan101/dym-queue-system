@@ -524,9 +524,10 @@ export function RosterAssignmentCell({
 
   function renderAssignmentEditor() {
     const isAdding = isOpen && !editingAssignmentId;
+    const hasEditorTarget = !editingAssignmentId || Boolean(editingAssignment);
     return (
       <Popover
-        open={isOpen}
+        open={isOpen && hasEditorTarget}
         onOpenChange={(nextOpen) => {
           if (nextOpen) {
             openAddPopover();
@@ -574,7 +575,7 @@ export function RosterAssignmentCell({
             </Button>
           )}
         </PopoverTrigger>
-        <PopoverContent
+        {hasEditorTarget && <PopoverContent
           align={timedShifts && isAdding ? 'center' : 'start'}
           sideOffset={8}
           collisionPadding={16}
@@ -927,7 +928,7 @@ export function RosterAssignmentCell({
               </div>
             </div>
           </form>
-        </PopoverContent>
+        </PopoverContent>}
       </Popover>
     );
   }

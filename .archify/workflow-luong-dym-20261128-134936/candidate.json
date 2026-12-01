@@ -1,0 +1,493 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Luồng vận hành DYM QueueSystem",
+    "quality_profile": "showcase",
+    "output": ".archify/workflow-luong-dym-20261128-134936/luong-dym.html",
+    "repository": {
+      "url": "https://github.com/hphan101/dym-queue-system.git",
+      "revision": "94386cc9487caa920bfae43a62a137a48db1152d"
+    },
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "lanes": [
+    {
+      "id": "setup",
+      "label": "Lễ tân tại quầy"
+    },
+    {
+      "id": "guest",
+      "label": "Khách hàng"
+    },
+    {
+      "id": "backend",
+      "label": "Supabase"
+    },
+    {
+      "id": "staff",
+      "label": "Trang quản trị"
+    },
+    {
+      "id": "display",
+      "label": "Màn hình chờ"
+    }
+  ],
+  "mainPath": [
+    "login",
+    "qr",
+    "scan",
+    "session",
+    "form",
+    "validate",
+    "issue",
+    "reception",
+    "call",
+    "tv"
+  ],
+  "nodes": [
+    {
+      "id": "login",
+      "lane": "setup",
+      "col": 0,
+      "type": "security",
+      "label": "Đăng nhập",
+      "sublabel": "Phiên nhân viên",
+      "explanation": "API đăng nhập trả phiên Supabase. Giao diện dùng quyền của nhân viên để mở đúng mục quản trị.",
+      "sources": [
+        {
+          "path": "frontend/src/features/auth/LoginPage.tsx",
+          "line": 43,
+          "end_line": 89
+        },
+        {
+          "path": "frontend/src/features/admin/AdminApplication.tsx",
+          "line": 49,
+          "end_line": 55
+        }
+      ]
+    },
+    {
+      "id": "qr",
+      "lane": "setup",
+      "col": 1,
+      "type": "frontend",
+      "label": "QR tại quầy",
+      "sublabel": "Đổi mỗi 30 giây",
+      "explanation": "Lễ tân mở QR theo chi nhánh. API xác thực phiên và quyền chi nhánh. Mã hết hạn vào mốc đổi kế tiếp.",
+      "sources": [
+        {
+          "path": "frontend/src/features/registration/access/RegistrationQrPage.tsx",
+          "line": 55,
+          "end_line": 67
+        },
+        {
+          "path": "supabase/functions/registration-access/index.ts",
+          "line": 35,
+          "end_line": 57
+        },
+        {
+          "path": "supabase/functions/_shared/registrationAccess.ts",
+          "line": 38,
+          "end_line": 46
+        }
+      ]
+    },
+    {
+      "id": "scan",
+      "lane": "guest",
+      "col": 1,
+      "type": "external",
+      "label": "Quét QR",
+      "sublabel": "Chọn đúng chi nhánh",
+      "explanation": "Liên kết từ QR mở trang đăng ký theo chi nhánh. Trình duyệt gửi mã QR để đổi lấy phiên điền hồ sơ.",
+      "sources": [
+        {
+          "path": "frontend/src/features/registration/access/RegistrationQrPage.tsx",
+          "line": 113,
+          "end_line": 115
+        },
+        {
+          "path": "frontend/src/features/registration/access/useRegistrationAccess.ts",
+          "line": 42,
+          "end_line": 59
+        }
+      ]
+    },
+    {
+      "id": "session",
+      "lane": "backend",
+      "col": 2,
+      "type": "security",
+      "label": "Cấp phiên điền",
+      "sublabel": "Hợp lệ trong 20 phút",
+      "explanation": "Supabase kiểm tra QR còn hạn và khớp chi nhánh. Mã hết hạn hoặc sai chi nhánh bị từ chối. Phiên đã cấp có thời hạn riêng, nên khách vẫn điền được sau khi mã tại quầy đổi.",
+      "sources": [
+        {
+          "path": "supabase/functions/registration-access/index.ts",
+          "line": 67,
+          "end_line": 82
+        },
+        {
+          "path": "supabase/functions/registration-access/index.ts",
+          "line": 102,
+          "end_line": 113
+        },
+        {
+          "path": "supabase/functions/_shared/registrationAccess.ts",
+          "line": 1,
+          "end_line": 2
+        }
+      ]
+    },
+    {
+      "id": "form",
+      "lane": "guest",
+      "col": 3,
+      "type": "frontend",
+      "label": "Điền hồ sơ",
+      "sublabel": "Đồng thuận và TT25",
+      "explanation": "Khách chọn lý do khám, trả lời các lựa chọn đồng thuận, điền hồ sơ rồi gửi. Yêu cầu gửi kèm phiên đăng ký và dữ liệu TT25.",
+      "sources": [
+        {
+          "path": "frontend/src/features/registration/flow/RegistrationFlowPage.tsx",
+          "line": 104,
+          "end_line": 111
+        },
+        {
+          "path": "frontend/src/features/registration/flow/RegistrationFlowPage.tsx",
+          "line": 142,
+          "end_line": 173
+        },
+        {
+          "path": "frontend/src/features/registration/flow/RegistrationFlowPage.tsx",
+          "line": 324,
+          "end_line": 361
+        }
+      ]
+    },
+    {
+      "id": "validate",
+      "lane": "backend",
+      "col": 3,
+      "type": "backend",
+      "label": "Kiểm tra gửi",
+      "sublabel": "Edge Function register",
+      "explanation": "Máy chủ kiểm tra trường gửi lên, phiên đăng ký và giới hạn yêu cầu. Dữ liệu sai hoặc phiên hết hạn trả lỗi cho trang đăng ký.",
+      "sources": [
+        {
+          "path": "supabase/functions/register/index.ts",
+          "line": 112,
+          "end_line": 145
+        },
+        {
+          "path": "supabase/functions/register/index.ts",
+          "line": 168,
+          "end_line": 189
+        },
+        {
+          "path": "supabase/functions/register/index.ts",
+          "line": 226,
+          "end_line": 253
+        }
+      ]
+    },
+    {
+      "id": "issue",
+      "lane": "backend",
+      "col": 4,
+      "type": "database",
+      "label": "Lưu và cấp số",
+      "sublabel": "Theo chi nhánh, ngày",
+      "explanation": "PostgreSQL chặn trùng CCCD hoặc hộ chiếu cùng loại trong cùng chi nhánh trong 1 giờ. Bộ đếm cấp số theo ngày của chi nhánh. Gửi lại cùng nội dung bằng phiên đã cấp số nhận lại số cũ.",
+      "sources": [
+        {
+          "path": "supabase/migrations/20261121110000_limit_repeat_identity_document_by_branch.sql",
+          "line": 79,
+          "end_line": 107
+        },
+        {
+          "path": "supabase/migrations/20261121110000_limit_repeat_identity_document_by_branch.sql",
+          "line": 109,
+          "end_line": 167
+        },
+        {
+          "path": "supabase/migrations/20261101090000_add_registration_qr_sessions.sql",
+          "line": 62,
+          "end_line": 93
+        }
+      ]
+    },
+    {
+      "id": "receipt",
+      "lane": "guest",
+      "col": 5,
+      "type": "frontend",
+      "label": "Nhận số",
+      "sublabel": "Kết quả trên điện thoại",
+      "explanation": "API trả số thứ tự khi ghi hồ sơ thành công. Trang xác nhận hiển thị số cho khách.",
+      "sources": [
+        {
+          "path": "supabase/functions/register/index.ts",
+          "line": 308,
+          "end_line": 325
+        },
+        {
+          "path": "frontend/src/features/registration/flow/RegistrationFlowPage.tsx",
+          "line": 175,
+          "end_line": 200
+        }
+      ]
+    },
+    {
+      "id": "reception",
+      "lane": "staff",
+      "col": 4,
+      "type": "frontend",
+      "label": "Tiếp nhận",
+      "sublabel": "Danh sách chờ",
+      "explanation": "Lễ tân xem đăng ký theo ngày và chi nhánh. Thay đổi từ Supabase Realtime làm mới danh sách.",
+      "sources": [
+        {
+          "path": "frontend/src/features/admin/reception/useDashboardQueueQuery.ts",
+          "line": 63,
+          "end_line": 82
+        },
+        {
+          "path": "frontend/src/features/admin/reception/AdminPage.tsx",
+          "line": 237,
+          "end_line": 274
+        }
+      ]
+    },
+    {
+      "id": "call",
+      "lane": "staff",
+      "col": 5,
+      "type": "backend",
+      "label": "Gọi số",
+      "sublabel": "Cập nhật trạng thái TV",
+      "explanation": "Lễ tân gửi lệnh gọi. RPC kiểm tra quyền chi nhánh, chọn số chờ nhỏ nhất trong ngày, ghi lịch sử gọi và cập nhật trạng thái hiển thị.",
+      "sources": [
+        {
+          "path": "frontend/src/features/admin/reception/AdminPage.tsx",
+          "line": 357,
+          "end_line": 386
+        },
+        {
+          "path": "supabase/migrations/20260728095208_replace_check_in_with_waiting_call_flow.sql",
+          "line": 48,
+          "end_line": 85
+        },
+        {
+          "path": "supabase/migrations/20260728095208_replace_check_in_with_waiting_call_flow.sql",
+          "line": 86,
+          "end_line": 124
+        }
+      ]
+    },
+    {
+      "id": "tv",
+      "lane": "display",
+      "col": 5,
+      "type": "frontend",
+      "label": "Màn hình TV",
+      "sublabel": "Hiện và đọc số gọi",
+      "explanation": "TV lấy trạng thái ban đầu rồi theo dõi cập nhật Realtime theo chi nhánh. Màn hình hiển thị số đang gọi và có chức năng đọc số.",
+      "sources": [
+        {
+          "path": "frontend/src/features/display/QueueDisplayPage.tsx",
+          "line": 139,
+          "end_line": 150
+        },
+        {
+          "path": "frontend/src/features/display/QueueDisplayPage.tsx",
+          "line": 253,
+          "end_line": 271
+        },
+        {
+          "path": "frontend/src/features/display/QueueDisplayPage.tsx",
+          "line": 280,
+          "end_line": 322
+        }
+      ]
+    },
+    {
+      "id": "outputs",
+      "lane": "staff",
+      "col": 3,
+      "type": "frontend",
+      "label": "In và xuất Excel",
+      "sublabel": "Đồng thuận, TT25",
+      "explanation": "Từ hồ sơ, lễ tân có thể in Đồng thuận hoặc TT25. Danh sách tiếp nhận xuất Excel theo phạm vi ngày, tuần hoặc tháng được chọn.",
+      "sources": [
+        {
+          "path": "frontend/src/features/admin/registrations/RegistrationsPage.tsx",
+          "line": 218,
+          "end_line": 240
+        },
+        {
+          "path": "frontend/src/features/admin/registrations/RegistrationsPage.tsx",
+          "line": 593,
+          "end_line": 617
+        }
+      ]
+    },
+    {
+      "id": "roster",
+      "lane": "staff",
+      "col": 0,
+      "type": "frontend",
+      "label": "Điều phối",
+      "sublabel": "Lịch, nhân sự, chi phí",
+      "explanation": "Tài khoản có quyền mở Tổng quan vận hành, lịch phòng khám, đoàn Onsite, Nhân sự và Quyết toán. Màn hình điều phối lấy nhân sự, phòng, lịch và ca từ Supabase.",
+      "sources": [
+        {
+          "path": "frontend/src/features/admin/AdminApplication.tsx",
+          "line": 184,
+          "end_line": 235
+        },
+        {
+          "path": "frontend/src/features/admin/roster/data/RosterContext.tsx",
+          "line": 144,
+          "end_line": 161
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "login-qr",
+      "from": "login",
+      "to": "qr",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "qr-scan",
+      "from": "qr",
+      "to": "scan",
+      "label": "Mã chi nhánh",
+      "role": "main"
+    },
+    {
+      "id": "scan-session",
+      "from": "scan",
+      "to": "session",
+      "label": "Đổi mã lấy phiên",
+      "role": "main"
+    },
+    {
+      "id": "session-form",
+      "from": "session",
+      "to": "form",
+      "label": "Phiên hợp lệ",
+      "role": "main"
+    },
+    {
+      "id": "form-validate",
+      "from": "form",
+      "to": "validate",
+      "label": "Gửi hồ sơ",
+      "role": "main"
+    },
+    {
+      "id": "validate-issue",
+      "from": "validate",
+      "to": "issue",
+      "label": "RPC",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "issue-receipt",
+      "from": "issue",
+      "to": "receipt",
+      "label": "Số qua API",
+      "role": "return",
+      "variant": "dashed"
+    },
+    {
+      "id": "issue-reception",
+      "from": "issue",
+      "to": "reception",
+      "label": "Hồ sơ mới",
+      "role": "async",
+      "variant": "dashed"
+    },
+    {
+      "id": "reception-call",
+      "from": "reception",
+      "to": "call",
+      "label": "Gọi tiếp",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "call-tv",
+      "from": "call",
+      "to": "tv",
+      "label": "Realtime",
+      "role": "async",
+      "variant": "dashed"
+    },
+    {
+      "id": "reception-outputs",
+      "from": "reception",
+      "to": "outputs",
+      "role": "branch"
+    },
+    {
+      "id": "login-roster",
+      "from": "login",
+      "to": "roster",
+      "label": "Theo quyền",
+      "role": "branch"
+    }
+  ],
+  "semanticChecks": {
+    "allowedRoots": [
+      "login"
+    ],
+    "allowedTerminals": [
+      "receipt",
+      "tv",
+      "outputs",
+      "roster"
+    ],
+    "requiredPaths": [
+      {
+        "from": "scan",
+        "to": "receipt"
+      },
+      {
+        "from": "form",
+        "to": "tv"
+      },
+      {
+        "from": "login",
+        "to": "roster"
+      }
+    ]
+  },
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Hai vai trò của Cloudflare",
+      "items": [
+        "Cloudflare Pages có thể phục vụ giao diện React/Vite. Bản dựng mặc định gửi các yêu cầu về Supabase.",
+        "Chế độ cloudflare-pages có thể chuyển API và WebSocket tới Worker riêng dùng D1, R2 và Durable Object. Chế độ đó được kiểm thử riêng."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Khi đăng ký gặp lỗi",
+      "items": [
+        "QR hết hạn cần quét mã mới. Phiên đang điền có thời hạn 20 phút kể từ khi được cấp.",
+        "CCCD hoặc hộ chiếu trùng cùng loại tại cùng chi nhánh bị chặn trong 1 giờ. Gửi lại cùng nội dung bằng phiên đã nhận số trả lại số cũ."
+      ]
+    }
+  ]
+}

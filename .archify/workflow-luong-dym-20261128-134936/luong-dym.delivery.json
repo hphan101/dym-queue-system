@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "7ea58255-643f-46b7-86f6-929be8382579",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "D:\\FIGHT\\QueueSystem - Copy\\.archify\\workflow-luong-dym-20261128-134936\\candidate.json",
+  "output": "D:\\FIGHT\\QueueSystem - Copy\\.archify\\workflow-luong-dym-20261128-134936\\luong-dym.html",
+  "specification": {
+    "sha256": "47982bdb5885b6cd333187a1b4b314675156e0588363b204de658ac1ecae7225",
+    "bytes": 14418
+  },
+  "artifact": {
+    "sha256": "26a58f9c16b23054ee9cb245ea695193df75588c484016305d1736c9370aa438",
+    "bytes": 959522
+  }
+}

@@ -70,6 +70,7 @@ import {
 } from '../data/rosterService';
 import { RosterShell } from '../shared/RosterShell';
 import { useRosterData } from '../data/useRosterData';
+import { useSearchShortcut } from '../../shared/useSearchShortcut';
 import { groupCampaignsByCategory } from './campaignGroups';
 import { orderCampaignPositions } from './campaignPositionOrder';
 import { useCampaignPositionDrag } from '../shared/useCampaignPositionDrag';
@@ -148,25 +149,7 @@ export function RosterOnsitePage({
     null,
   );
 
-  // Global search keyboard shortcut '/'
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key === '/' &&
-        document.activeElement?.tagName !== 'INPUT' &&
-        document.activeElement?.tagName !== 'TEXTAREA' &&
-        !event.metaKey &&
-        !event.ctrlKey
-      ) {
-        event.preventDefault();
-        const searchInput = document.getElementById(searchInputId);
-        searchInput?.focus();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [searchInputId]);
+  useSearchShortcut(searchInputId);
 
   // Campaign Create / Edit / Clone Dialog state
   const [isCampaignModalOpen, setIsCampaignModalOpen] = useState(false);

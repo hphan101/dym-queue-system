@@ -30,6 +30,7 @@ import './staff.css';
 import { formatDateTime,normalizeSearch } from '../shared/adminFormatters';
 import { HighlightText } from '../shared/HighlightText';
 import { useAdminScope } from '../shared/useAdminScope';
+import { useSearchShortcut } from '../shared/useSearchShortcut';
 import { AdminHeader } from '../shell/AdminHeader';
 import { StaffDeleteConfirmModal } from './StaffDeleteConfirmModal';
 import { StaffFormModal } from './StaffFormModal';
@@ -195,27 +196,7 @@ export function StaffPage({
     void loadStaff(cachedStaffAccounts === null);
   }, []);
 
-  // Global search shortcut '/'
-  useEffect(() => {
-    if (!isActiveTab) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key === '/' &&
-        document.activeElement?.tagName !== 'INPUT' &&
-        document.activeElement?.tagName !== 'TEXTAREA' &&
-        !event.metaKey &&
-        !event.ctrlKey
-      ) {
-        event.preventDefault();
-        const searchInput = document.getElementById(searchInputId);
-        searchInput?.focus();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isActiveTab, searchInputId]);
+  useSearchShortcut(searchInputId, isActiveTab);
 
   const activeCount = useMemo(
     () => staff.filter((item) => item.isActive).length,
