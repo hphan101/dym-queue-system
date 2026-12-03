@@ -96,10 +96,10 @@ test('explicit passports bypass CCCD format, while CCCD and legacy submissions r
 
 test('passport names accept Vietnamese accents and name separators but reject non-Latin scripts', () => {
   const data = { ...validCustomer, checkupReason: constants.CHECKUP_REASONS[2], identityDocumentType: 'passport' };
-  for (const fullName of ['Yamada Taro', "Anne-Marie O'Brien", 'ANNE O’BRIEN', 'Nguyễn Văn A', 'Đặng Mỹ Duyên'.normalize('NFD')]) {
+  for (const fullName of ['Yamada Taro', 'CAI, XIN HONG', "Anne-Marie O'Brien", 'ANNE O’BRIEN', 'Nguyễn Văn A', 'Đặng Mỹ Duyên'.normalize('NFD')]) {
     assert.equal(api.getInvalidPayloadField(api.parsePayload({ ...data, fullName })), undefined);
   }
-  for (const fullName of ['山田 太郎', '王小明', 'Taro 山田', 'YAMADA 2', 'ＮＡＭＥ']) {
+  for (const fullName of ['山田 太郎', '王小明', 'CAI, 王小明', 'CAI,', ', CAI', 'Taro 山田', 'YAMADA 2', 'ＮＡＭＥ']) {
     assert.equal(api.getInvalidPayloadField(api.parsePayload({ ...data, fullName })), 'fullName');
   }
   assert.equal(api.getInvalidPayloadField(api.parsePayload({ ...data, fullName: '王小明', identityDocumentType: undefined })), 'fullName');
@@ -222,6 +222,7 @@ test('a submitted QR session can edit only its original waiting registration wit
       email: 'original@example.test', consentAgreed: true, pregnancyStatus: 'suspected' };
     const receipt = (await db.query(request, [hash, extras])).rows[0];
     await db.exec(migration('20261127100000_require_latin_passport_names.sql'));
+    await db.exec(migration('20261203100000_allow_commas_in_passport_names.sql'));
     await db.query('update public.registrations set full_name = full_name where id = $1', [receipt.registration_id]);
     await db.query("update public.registration_access_sessions set expires_at = now() - interval '1 second' where token_hash = $1", [hash]);
 
@@ -240,7 +241,7 @@ test('a submitted QR session can edit only its original waiting registration wit
       error.message === 'INVALID_DATA' && error.detail === 'fullName' && error.hint === 'passport_name');
     assert.equal((await edit()).details.phoneNumber, '0901234567');
 
-    const changes = { fullName: 'Đặng Mỹ Duyên', phoneNumber: '', email: '', province: 'Thành phố Hồ Chí Minh',
+    const changes = { fullName: 'CAI, XIN HONG', phoneNumber: '', email: '', province: 'Thành phố Hồ Chí Minh',
       ward: 'Phường Sài Gòn', addressDetail: '45 đường B', workplace: 'Công ty thử' };
     assert.deepEqual((await edit(changes)).details, changes);
     assert.deepEqual((await edit(changes)).details, changes);
@@ -248,6 +249,7 @@ test('a submitted QR session can edit only its original waiting registration wit
     assert.equal(row.id, receipt.registration_id);
     assert.equal(row.queue_number, Number(receipt.queue_number));
     assert.equal(row.identity_document, 'TEST123456');
+    assert.equal(row.full_name, 'CAI, XIN HONG');
     assert.equal(row.tt25_data.email, undefined);
     assert.equal(row.tt25_data.consentAgreed, true);
     assert.equal(row.tt25_data.pregnancyStatus, 'suspected');
