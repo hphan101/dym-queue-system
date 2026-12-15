@@ -145,14 +145,6 @@ export const INITIAL_TT25_MEDICAL_HISTORY: TT25MedicalHistory = {
   commitmentAgreed: true,
 };
 
-export const INITIAL_TT25_TARGET_PAYMENT: TT25TargetPaymentInfo = {
-  targetGroup: '15',
-  targetOtherDetails: '',
-  paymentSource: 'employer',
-  paymentOtherDetails: '',
-  examLocation: 'cs_kbcb',
-};
-
 export function getDefaultTargetPaymentByReason(
   checkupReason?: string,
   hasWorkplace?: boolean,

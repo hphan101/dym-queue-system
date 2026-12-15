@@ -142,12 +142,6 @@ export const SHIFT_PERIOD_LABELS: Record<ShiftPeriod, string> = {
   PM: 'Ca chiều (PM)',
 };
 
-export const SHIFT_SHORT_LABELS: Record<ShiftPeriod, string> = {
-  FULL: 'Cả ngày',
-  AM: 'AM',
-  PM: 'PM',
-};
-
 export const ROLE_FILTER_OPTIONS: Array<{
   value: 'all' | PersonnelRoleType;
   label: string;
@@ -171,20 +165,6 @@ export const ROLE_DOT_CLASS: Record<PersonnelRoleType, string> = {
   technician: 'bg-violet-500',
   ctv: 'bg-amber-500',
 };
-
-export function doShiftsOverlap(
-  shiftA: ShiftPeriod,
-  shiftB: ShiftPeriod,
-): boolean {
-  if (shiftA === 'FULL' || shiftB === 'FULL') return true;
-  return shiftA === shiftB;
-}
-
-export function formatMonthTag(monthStr: string): string {
-  const [year, month] = monthStr.split('-');
-  if (!year || !month) return monthStr;
-  return `T${Number(month)}-${year}`;
-}
 
 export function summarizeAssignmentCosts(
   list: Array<Pick<RosterAssignment, 'base_cost_snapshot' | 'allowance_cost'>>,
@@ -679,14 +659,6 @@ export async function deactivateClinicRoomFromDate(
   }
 
   return updated;
-}
-
-export async function deleteClinicRoom(id: string): Promise<void> {
-  const { error } = await supabase.from('clinic_rooms').delete().eq('id', id);
-
-  if (error) {
-    throw new Error(error.message || 'Không thể xóa phòng khám.');
-  }
 }
 
 // 2b. Daily Room Overrides ("Chỉ hôm nay" & "Ẩn phòng hôm nay")
@@ -1408,24 +1380,6 @@ export async function duplicateOnsiteCampaign(
   );
 
   return { schedule: createdSchedule, insertedAssignments };
-}
-
-export async function updateScheduleNotes(
-  scheduleId: string,
-  notes: string,
-): Promise<RosterSchedule> {
-  const { data, error } = await supabase
-    .from('roster_schedules')
-    .update({ notes: notes.trim(), updated_at: new Date().toISOString() })
-    .eq('id', scheduleId)
-    .select('*')
-    .single();
-
-  if (error) {
-    throw new Error(error.message || 'Không thể lưu ghi chú lịch.');
-  }
-
-  return data as RosterSchedule;
 }
 
 export async function deleteRosterSchedule(scheduleId: string): Promise<void> {
