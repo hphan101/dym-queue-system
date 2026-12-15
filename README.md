@@ -10,8 +10,7 @@ Hệ thống đăng ký số thứ tự, điều phối tại lễ tân và màn
 - `supabase/migrations/`: schema PostgreSQL, RLS, RPC và lịch sử thay đổi database.
 - Supabase Auth: đăng nhập nhân viên.
 - Supabase Realtime: đồng bộ danh sách và màn hình gọi số.
-- Vercel: hosting frontend và security headers.
-- Cloudflare Pages: hosting frontend, tự build từ GitHub; cấu hình trên dashboard Pages.
+- Cloudflare Pages (https://dym-queue-system.pages.dev): hosting frontend và security headers, tự build từ GitHub; cấu hình trên dashboard Pages.
 
 Google Apps Script và Google Sheet không còn nằm trong luồng chạy hiện tại.
 
@@ -152,7 +151,7 @@ Frontend được deploy từ thư mục `frontend/`. Edge Function và migratio
 - RLS giới hạn nhân viên theo trạng thái tài khoản và chi nhánh được cấp quyền.
 - Vai trò công khai chỉ đọc metadata chi nhánh và trạng thái số đang gọi; không đọc hồ sơ đăng ký.
 - Frontend chỉ dùng Supabase publishable key. Service-role key chỉ tồn tại trong Edge Function secrets.
-- CSP, HSTS, chống iframe, `nosniff`, referrer policy và permissions policy được cấu hình trong `frontend/vercel.json`.
+- CSP, HSTS, chống iframe, `nosniff`, referrer policy và permissions policy được cấu hình trong `frontend/public/_headers` (Cloudflare Pages).
 - Đăng ký tài khoản nhân viên công khai bị tắt. Tài khoản được tạo và cấp chi nhánh bởi quản trị viên.
 - API nhân viên xác thực lại access token, kiểm tra vai trò quản trị ở server và không đưa service-role key ra trình duyệt.
 - Quản trị viên không thể tự khóa hoặc tự hạ quyền chính mình; thao tác tạo, sửa và khóa tài khoản được ghi audit log.

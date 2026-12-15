@@ -9,7 +9,6 @@
 **/.env
 **/.env.*
 !**/.env.example
-**/.vercel
 **/.wrangler
 **/.hallmark
 supabase/.temp
