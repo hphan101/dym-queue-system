@@ -8,9 +8,12 @@ test('shared admin layout preserves branch/role, sidebar controls and workspace/
   const source = fs.readFileSync(path.join(__dirname, '../src/features/admin/shell/AdminLayout.tsx'), 'utf8');
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const result = {};
-  let mode, collapsed, signedOut = 0;
+  let mode, collapsed, signedOut = 0, idleHooks = 0, passwordDialogOpen;
   const mocks = {
     'react/jsx-runtime': require('react/jsx-runtime'),
+    react: { useState: (initial) => [initial, (value) => { passwordDialogOpen = value; }] },
+    './useIdleSignOut': { useIdleSignOut: () => { idleHooks++; } },
+    './ChangePasswordDialog': { ChangePasswordDialog: 'ChangePasswordDialog' },
     '@astryxdesign/core/theme': { Theme: 'Theme' },
     '@/lib/utils': { cn: (...values) => values.filter(Boolean).join(' ') },
     './AdminSidebar': { AdminSidebar: 'Sidebar' },
@@ -39,7 +42,10 @@ test('shared admin layout preserves branch/role, sidebar controls and workspace/
   sidebar.props.onThemeToggle();
   sidebar.props.onCollapsedChange(true);
   sidebar.props.onLogout();
+  sidebar.props.onChangePassword();
   assert.equal(mode, 'dark');
   assert.equal(collapsed, true);
   assert.equal(signedOut, 1);
+  assert.equal(passwordDialogOpen, true);
+  assert.equal(idleHooks, 1);
 });

@@ -4,6 +4,7 @@ import { getDefaultPermissions } from '@/lib/staffPermissions';
 import { Avatar } from '@astryxdesign/core/Avatar';
 import {
 ArrowPathIcon,
+ClockIcon,
 PlusIcon,
 } from '@heroicons/react/24/outline';
 import { KeyRound, LoaderCircle, Lock, LockOpen, Pencil, Trash2 } from 'lucide-react';
@@ -32,6 +33,7 @@ import { HighlightText } from '../shared/HighlightText';
 import { useAdminScope } from '../shared/useAdminScope';
 import { useSearchShortcut } from '../shared/useSearchShortcut';
 import { AdminHeader } from '../shell/AdminHeader';
+import { AuditLogDialog } from './AuditLogDialog';
 import { StaffDeleteConfirmModal } from './StaffDeleteConfirmModal';
 import { StaffFormModal } from './StaffFormModal';
 import { StaffLockConfirmModal } from './StaffLockConfirmModal';
@@ -73,6 +75,7 @@ export function StaffPage({
   const [staff, setStaff] = useState<StaffAccount[]>(
     () => cachedStaffAccounts ?? [],
   );
+  const [isAuditLogOpen, setIsAuditLogOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StaffStatusTab>('all');
   const [currentPage, setCurrentPage] = useState(1);
@@ -538,6 +541,7 @@ export function StaffPage({
             isResetting={isResettingPassword}
             onReset={resetPassword}
           />
+          {isAuditLogOpen && <AuditLogDialog staff={staff} onClose={() => setIsAuditLogOpen(false)} />}
         </>
       }
     >
@@ -570,6 +574,17 @@ export function StaffPage({
                 aria-hidden="true"
               />
               <span>{isLoading ? 'Đang tải...' : 'Làm mới'}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsAuditLogOpen(true)}
+              title="Xem nhật ký thao tác của nhân viên"
+              className="h-9 gap-2 bg-card px-3 text-sm font-medium shadow-none"
+            >
+              <ClockIcon className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>Nhật ký</span>
             </Button>
           </div>
         }

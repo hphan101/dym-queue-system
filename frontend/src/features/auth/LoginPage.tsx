@@ -1,8 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { LoginForm } from '@/features/auth/LoginForm';
 import dymLogo from '../../assets/dym-logo-dark.png';
 import { supabase } from '../../lib/supabaseClient';
 import { isBranchCode } from '../../config/branches';
+import { IDLE_SIGN_OUT_NOTICE_KEY } from '../admin/shell/useIdleSignOut';
 import './login.css';
 
 function getLoginErrorMessage(code?: string): string {
@@ -30,6 +32,13 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [signedOutWhileIdle] = useState(() => {
+    try { return sessionStorage.getItem(IDLE_SIGN_OUT_NOTICE_KEY) === '1'; } catch { return false; }
+  });
+
+  useEffect(() => {
+    try { sessionStorage.removeItem(IDLE_SIGN_OUT_NOTICE_KEY); } catch { /* Nothing to clear. */ }
+  }, []);
 
   const submitLogin = async () => {
     setError(null);
@@ -113,6 +122,12 @@ export default function LoginPage() {
             className="h-auto w-52 object-contain sm:w-56"
           />
         </div>
+
+        {signedOutWhileIdle && (
+          <Alert role="status">
+            <AlertDescription>Phiên đăng nhập đã hết do không hoạt động trong 30 phút. Vui lòng đăng nhập lại.</AlertDescription>
+          </Alert>
+        )}
 
         <LoginForm
           loginName={loginName}

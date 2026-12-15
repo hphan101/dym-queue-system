@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   Building2,
   ClipboardList,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Moon,
@@ -68,6 +69,7 @@ interface AdminSidebarProps {
   isCollapsed: boolean;
   onCollapsedChange: (isCollapsed: boolean) => void;
   onThemeToggle: () => void;
+  onChangePassword: () => void;
   onLogout: () => void;
 }
 
@@ -89,6 +91,7 @@ export function AdminSidebar({
   isCollapsed,
   onCollapsedChange,
   onThemeToggle,
+  onChangePassword,
   onLogout,
 }: AdminSidebarProps) {
   const contentRef = useRef<HTMLDivElement>(null);
@@ -425,6 +428,17 @@ export function AdminSidebar({
                   <Moon aria-hidden="true" />
                 )}
                 <span>{themeButtonLabel}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                tooltip="Đổi mật khẩu"
+                aria-label="Đổi mật khẩu"
+                onClick={onChangePassword}
+              >
+                <KeyRound aria-hidden="true" />
+                <span>Đổi mật khẩu</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
 

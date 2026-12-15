@@ -43,8 +43,26 @@ export function clearRememberedStaffName() {
   }
 }
 
-export async function signOutAdminSession() {
-  await supabase.auth.signOut();
+// Re-signing in proves the current password and satisfies Supabase's secure_password_change,
+// which would otherwise demand an email nonce that internal staff addresses cannot receive.
+export async function changeOwnPassword(currentPassword: string, newPassword: string) {
+  if (newPassword.length < 6 || newPassword.length > 72) {
+    throw new Error('Mật khẩu mới phải có từ 6 đến 72 ký tự.');
+  }
+  if (newPassword === currentPassword) {
+    throw new Error('Mật khẩu mới phải khác mật khẩu hiện tại.');
+  }
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  const email = userData.user?.email;
+  if (userError || !email) throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+  const { error: signInError } = await supabase.auth.signInWithPassword({ email, password: currentPassword });
+  if (signInError) throw new Error('Mật khẩu hiện tại không đúng.');
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  if (error) throw new Error('Chưa đổi được mật khẩu. Vui lòng thử lại.');
+}
+
+export async function signOutAdminSession(scope: 'global' | 'local' = 'global') {
+  await supabase.auth.signOut({ scope });
   clearRememberedStaffName();
   window.location.assign('/?page=login');
 }
