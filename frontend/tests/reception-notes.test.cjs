@@ -189,7 +189,7 @@ test('database notes enforce branch access, bound length, reject stale writes an
     `);
     await db.exec(fs.readFileSync(path.resolve(__dirname, '../../supabase/migrations/20261108090000_add_reception_notes.sql'), 'utf8'));
     await db.exec(fs.readFileSync(path.resolve(__dirname, '../../supabase/migrations/20261201120000_lock_registration_reception_notes.sql'), 'utf8'));
-    await db.exec(fs.readFileSync(path.resolve(__dirname, '../../supabase/migrations/20261215090000_stop_reception_note_conflict_retries.sql'), 'utf8'));
+    await db.exec(fs.readFileSync(path.resolve(__dirname, '../../supabase/migrations/20261201120500_stop_reception_note_conflict_retries.sql'), 'utf8'));
     const patient = '00000000-0000-0000-0000-000000000004';
     const branch = '00000000-0000-0000-0000-000000000001';
     const editor = '00000000-0000-0000-0000-000000000003';
