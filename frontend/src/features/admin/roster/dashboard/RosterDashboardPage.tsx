@@ -170,7 +170,7 @@ export function RosterDashboardPage({
           rosterToday,
         )
         :null,
-    [result,rangeKey,roomsList,selectedDate,branch,rosterToday],
+    [receptionOnly,result,rangeKey,roomsList,selectedDate,branch,rosterToday],
   );
   const busy=isLoading||loadingRange||!summary;
   const scopeBranch=branch==='q1'||branch==='q7'? branch:selectedBranch;

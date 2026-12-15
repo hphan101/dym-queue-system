@@ -26,7 +26,7 @@ test('notes save only after server confirmation, retain leading zeroes and surfa
   assert.equal(await request, '0012\nĐoàn ABC');
   await assert.rejects(service.saveReceptionNote('patient', 'x'.repeat(501), ''));
   await assert.rejects(loadService(async () => ({ error: { message: 'offline' } })).saveReceptionNote('patient', 'draft', ''), /Chưa lưu/);
-  const conflictService = loadService(async () => ({ error: { message: 'NOTE_CHANGED' } }));
+  const conflictService = loadService(async () => ({ error: { code: 'PT409', message: 'NOTE_CHANGED' } }));
   await assert.rejects(conflictService.saveReceptionNote('patient', 'draft', ''), conflictService.ReceptionNoteConflictError);
   await assert.rejects(loadService(async () => ({ data: null, error: null })).saveReceptionNote('patient', 'draft', ''), /Chưa xác nhận/);
 });
@@ -189,6 +189,7 @@ test('database notes enforce branch access, bound length, reject stale writes an
     `);
     await db.exec(fs.readFileSync(path.resolve(__dirname, '../../supabase/migrations/20261108090000_add_reception_notes.sql'), 'utf8'));
     await db.exec(fs.readFileSync(path.resolve(__dirname, '../../supabase/migrations/20261201120000_lock_registration_reception_notes.sql'), 'utf8'));
+    await db.exec(fs.readFileSync(path.resolve(__dirname, '../../supabase/migrations/20261215090000_stop_reception_note_conflict_retries.sql'), 'utf8'));
     const patient = '00000000-0000-0000-0000-000000000004';
     const branch = '00000000-0000-0000-0000-000000000001';
     const editor = '00000000-0000-0000-0000-000000000003';
@@ -226,6 +227,7 @@ test('database notes enforce branch access, bound length, reject stale writes an
     assert.equal(await lock(firstToken, 'renew'), '');
     assert.equal((await save(' 0012 ', '', firstToken)).rows[0].note, '0012');
     assert.equal((await save('0012', '', firstToken)).rows[0].note, '0012'); // lost-response retry
+    await assert.rejects(save('stale editor', '', firstToken), { code: 'PT409', message: 'NOTE_CHANGED' });
     await lock(firstToken, 'release');
     assert.equal(await lock(firstToken, 'renew'), null);
     assert.deepEqual(await list(), []);
@@ -241,7 +243,7 @@ test('database notes enforce branch access, bound length, reject stale writes an
     await setUser(otherEditor);
     await lock(otherToken, 'release');
     await setUser(editor);
-    await assert.rejects(save('stale', ''), /NOTE_CHANGED/);
+    await assert.rejects(save('stale', ''), { code: 'PT409', message: 'NOTE_CHANGED' });
     await assert.rejects(save('x'.repeat(501), '0012'), /NOTE_TOO_LONG/);
     const details = await db.query("select * from public.get_registration_details('q1','2026-11-08')");
     assert.equal(details.rows[0].reception_note, '0012');
