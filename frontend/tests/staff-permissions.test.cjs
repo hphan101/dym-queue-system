@@ -174,6 +174,19 @@ test('database matrix enforces grants, denied mutations and branch scope through
     await db.query(`update public.profiles set permissions=$2::jsonb where user_id=$1`, [user, JSON.stringify(permissions)]);
     await db.exec('set role authenticated');
     assert.deepEqual((await db.query('select * from public.get_personnel_identity()')).rows, []);
+    // HC + set-up creation runs as the caller, so its permission check must not need require_permission.
+    const createOnsite = `select schedule_type from public.create_onsite_with_setup(
+      '[{"schedule_type":"onsite_exam","branch_code":"q1","schedule_date":"2026-12-20","campaign_code":"hc1","company_name":"ACME"}]'::jsonb,
+      '[{"schedule_type":"setup","branch_code":"q1","schedule_date":"2026-12-19","campaign_code":"su1","company_name":"ACME"}]'::jsonb)`;
+    await assert.rejects(db.query(createOnsite), /PERMISSION_DENIED/);
+    await db.exec('reset role');
+    const onsiteCreator = { ...permissions, onsite: { view: true, create: true, update: false, delete: false } };
+    await db.query(`update public.profiles set permissions=$2::jsonb where user_id=$1`, [user, JSON.stringify(onsiteCreator)]);
+    await db.exec('set role authenticated');
+    assert.deepEqual((await db.query(createOnsite)).rows.map((row) => row.schedule_type), ['onsite_exam', 'setup']);
+    await db.exec('reset role');
+    await db.query(`update public.profiles set permissions=$2::jsonb where user_id=$1`, [user, JSON.stringify(permissions)]);
+    await db.exec('set role authenticated');
     await assert.rejects(db.query(`insert into public.clinic_rooms(branch_code,room_name) values('q1','Denied room')`));
     await assert.rejects(db.query(`select * from public.get_dashboard_registrations('q1',current_date)`), /PERMISSION_DENIED/);
     await assert.rejects(db.query(`select * from public.get_reception_trend(2024)`), /PERMISSION_DENIED/);
