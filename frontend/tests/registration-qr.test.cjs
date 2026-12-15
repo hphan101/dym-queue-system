@@ -116,7 +116,7 @@ test('QR menu opens a new staff tab for the selected branch and leaves reception
   assert.equal(session.get('dym-staff-auth'), 'existing-staff-session');
 });
 
-test('QRs are branch-bound and expire exactly when they rotate after 30 seconds', async () => {
+test('QRs are branch-bound, rotate every 30 seconds and stay valid for one extra rotation', async () => {
   const qr = await cryptoHelpers.createQrChallenge('q1', secret, now);
   const same = await cryptoHelpers.createQrChallenge('q1', secret, now + 29_000);
   const next = await cryptoHelpers.createQrChallenge('q1', secret, now + 30_000);
@@ -126,7 +126,9 @@ test('QRs are branch-bound and expire exactly when they rotate after 30 seconds'
   assert.equal(same.expiresAt, qr.expiresAt);
   assert.notEqual(qr.challenge, next.challenge);
   assert.equal(await cryptoHelpers.verifyQrChallenge(qr.challenge, secret, now + 29_999), 'q1');
-  assert.equal(await cryptoHelpers.verifyQrChallenge(qr.challenge, secret, now + 30_000), null);
+  assert.equal(await cryptoHelpers.verifyQrChallenge(qr.challenge, secret, now + 30_000), 'q1');
+  assert.equal(await cryptoHelpers.verifyQrChallenge(qr.challenge, secret, now + 59_999), 'q1');
+  assert.equal(await cryptoHelpers.verifyQrChallenge(qr.challenge, secret, now + 60_000), null);
   assert.equal(await cryptoHelpers.verifyQrChallenge(next.challenge, secret, now + 30_000), 'q1');
   assert.equal(await cryptoHelpers.verifyQrChallenge(qr.challenge, secret, now - 1), null);
   assert.equal(await cryptoHelpers.verifyQrChallenge(qr.challenge.replace('.q1.', '.q7.'), secret, now), null);

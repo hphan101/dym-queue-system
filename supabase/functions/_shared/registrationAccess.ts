@@ -3,6 +3,9 @@ export const REGISTRATION_SESSION_MS = 20 * 60_000;
 export const SESSION_TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 
 export const QR_FAILURE_WINDOW_MS = 24 * 60 * 60_000;
+// A code stays valid for one extra rotation: a phone that scans just before the code
+// rotates still has to open the browser and load the page on slow mobile data.
+const QR_ACCEPT_MS = 2 * QR_ROTATION_MS;
 
 export function registrationFailureKind(code: string) {
   switch (code) {
@@ -63,11 +66,11 @@ async function authenticateQrChallenge(challenge: string, secret: string, minimu
 }
 
 export function verifyQrChallenge(challenge: string, secret: string, now = Date.now()): Promise<string | null> {
-  return authenticateQrChallenge(challenge, secret, now - QR_ROTATION_MS + 1, now);
+  return authenticateQrChallenge(challenge, secret, now - QR_ACCEPT_MS + 1, now);
 }
 
 export function verifyExpiredQrChallenge(challenge: string, secret: string, now = Date.now()): Promise<string | null> {
-  return authenticateQrChallenge(challenge, secret, now - QR_ROTATION_MS - QR_FAILURE_WINDOW_MS, now - QR_ROTATION_MS);
+  return authenticateQrChallenge(challenge, secret, now - QR_ACCEPT_MS - QR_FAILURE_WINDOW_MS, now - QR_ACCEPT_MS);
 }
 
 export function createRegistrationSessionToken(): string {
