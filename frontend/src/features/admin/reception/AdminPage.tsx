@@ -4,7 +4,8 @@ import { AdminLayout } from '../shell/AdminLayout';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 
 import { BRANCH_NAMES } from '../../../config/branches';
-import { getTodayInVietnam } from '../../../lib/date';
+import { formatDateForPrint, getTodayInVietnam } from '../../../lib/date';
+import { ignoresCallNextShortcut } from './queueShortcuts';
 import { formatQueueNumber } from '../../../lib/queueNumber';
 import { supabase } from '../../../lib/supabaseClient';
 import type { BranchCode } from '../../../types/domain';
@@ -97,6 +98,10 @@ export function AdminPage({
 
   const branchId = branchIds[branch];
   const isMutating = pendingQueueAction !== null || pendingUndoId !== null;
+  // Calls always act on today's queue, so they are off while another day is shown.
+  const isToday = date === getTodayInVietnam();
+  // State updates lag a render behind, so a ref stops a second call starting meanwhile.
+  const queueActionInFlight = useRef(false);
   const normalizedQuery = normalizeSearch(deferredQuery);
   const canSearchIdentity = can('registrations', 'view');
   const searchIdentity = Boolean(normalizedQuery && canSearchIdentity && isActiveTab);
@@ -351,7 +356,12 @@ export function AdminPage({
   }, [normalizedQuery, registrationDetails, rowsForDay, searchIdentity]);
 
   const callNext = async () => {
-    if (isMutating || !can('reception', 'update')) return;
+    if (isMutating || queueActionInFlight.current || !can('reception', 'update')) return;
+    if (date !== getTodayInVietnam()) {
+      setActionError('Đang xem ngày khác. Hãy chuyển về hôm nay để gọi số.');
+      return;
+    }
+    queueActionInFlight.current = true;
 
     setPendingQueueAction('next');
     setActionError(null);
@@ -387,11 +397,17 @@ export function AdminPage({
         queryKey: ['dashboardQueue', branch, date],
       });
     }
+    queueActionInFlight.current = false;
     setPendingQueueAction(null);
   };
 
   const recallCurrent = async () => {
-    if (isMutating || !can('reception', 'update')) return;
+    if (isMutating || queueActionInFlight.current || !can('reception', 'update')) return;
+    if (date !== getTodayInVietnam()) {
+      setActionError('Đang xem ngày khác. Hãy chuyển về hôm nay để gọi số.');
+      return;
+    }
+    queueActionInFlight.current = true;
 
     setPendingQueueAction('recall');
     setActionError(null);
@@ -413,6 +429,7 @@ export function AdminPage({
         queryKey: ['dashboardQueue', branch, date],
       });
     }
+    queueActionInFlight.current = false;
     setPendingQueueAction(null);
   };
 
@@ -497,6 +514,7 @@ export function AdminPage({
 
       // Space for Call Next
       if (event.code === 'Space' && !isInput) {
+        if (ignoresCallNextShortcut(event)) return;
         event.preventDefault();
         if (!isMutating && counts.waiting > 0) {
           void callNextRef.current();
@@ -575,12 +593,21 @@ export function AdminPage({
           </AlertDescription></Alert>
         )}
 
+        {!isToday && (
+          <Alert className="mb-4" role="status"><AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+            <span>Đang xem ngày {formatDateForPrint(date)}. Gọi số chỉ dùng cho hàng chờ hôm nay.</span>
+            <button type="button" className="font-semibold underline underline-offset-4" onClick={() => handleDateChange(getTodayInVietnam())}>
+              Về hôm nay
+            </button>
+          </AlertDescription></Alert>
+        )}
+
         <QueueMetrics
           currentQueue={currentQueue}
           currentPatient={currentPatient}
           branchName={BRANCH_NAMES[branch]}
           announcement={announcement}
-          isMutating={isMutating || !can('reception', 'update')}
+          isMutating={isMutating || !isToday || !can('reception', 'update')}
           isDataLoading={isDataLoading}
           counts={counts}
           totalDayCount={rowsForDay.length}
