@@ -48,6 +48,15 @@ import {
   getRegistrationDisplayState,
 } from '../shared/adminFormatters';
 
+// The customer's language picks the TT25 and consent templates: Vietnamese, or bilingual for en/ja.
+const CUSTOMER_LANGUAGE_LABELS = {
+  vi: 'Tiếng Việt',
+  en: 'English · phiếu song ngữ',
+  ja: '日本語 · phiếu song ngữ',
+} as const;
+type CustomerLanguage = keyof typeof CUSTOMER_LANGUAGE_LABELS;
+const customerLanguage = (value?: string): CustomerLanguage => value === 'en' || value === 'ja' ? value : 'vi';
+
 export interface RegistrationDetailModalProps {
   selectedRow: RegistrationDetails | null;
   branch: BranchCode;
@@ -482,6 +491,27 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
                     placeholder="Số CCCD hoặc Hộ chiếu"
                   />
                 </div>
+
+                <div className="dym-detail-item">
+                  <label className="dym-detail-label" htmlFor="edit-language">
+                    Ngôn ngữ phiếu
+                  </label>
+                  <select
+                    id="edit-language"
+                    className="dym-drawer-input"
+                    value={customerLanguage(form.tt25_data?.language)}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        tt25_data: { ...prev.tt25_data, language: e.target.value as CustomerLanguage },
+                      }))
+                    }
+                  >
+                    {Object.entries(CUSTOMER_LANGUAGE_LABELS).map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
             ) : (
               <div className="dym-detail-grid">
@@ -516,6 +546,12 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
                   <span className="dym-detail-label">CCCD / Hộ chiếu</span>
                   <span className="dym-detail-value tabular-nums">
                     {effectiveRow.identity_document || '—'}
+                  </span>
+                </div>
+                <div className="dym-detail-item">
+                  <span className="dym-detail-label">Ngôn ngữ phiếu</span>
+                  <span className="dym-detail-value">
+                    {CUSTOMER_LANGUAGE_LABELS[customerLanguage(effectiveRow.tt25_data?.language)]}
                   </span>
                 </div>
                 {effectiveRow.gender === 'Nữ' && (

@@ -90,6 +90,10 @@ test('failed saves reject, never write a local success, and can be retried', asy
   assert.equal(args.p_full_name, 'Nguyễn Văn A');
   assert.equal(args.p_phone_number, '0901234567');
   assert.equal(args.p_identity_document, 'B1234567');
+  // Staff may switch the customer's language, which picks the TT25 print template.
+  await saveRegistrationEdit('patient', { ...fields, tt25_data: { language: 'en', printedTT25: true } });
+  assert.equal(args.p_tt25_data.language, 'en');
+  assert.equal('printedTT25' in args.p_tt25_data, false);
 });
 
 test('network failures propagate to the edit form', async () => {
