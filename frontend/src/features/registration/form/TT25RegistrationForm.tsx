@@ -37,6 +37,7 @@ import {
   requiresCompanyName,
   isWorkPermitCheckup,
 } from '../tt25Constants';
+import { readRegistrationDraft, storeRegistrationDraft } from '../flow/registrationDraft';
 import { SearchableSelect } from './SearchableSelect';
 import { BirthDateInput } from './BirthDateInput';
 import { CccdQrScanner } from './CccdQrScanner';
@@ -74,6 +75,32 @@ interface TT25RegistrationFormProps {
   onSubmit: (data: TT25RegistrationData) => Promise<RegistrationResponse | undefined>;
   lang?: SupportedLanguage;
   initialCheckupReason?: string;
+  saveDraft?: boolean;
+}
+
+interface FormDraft {
+  currentStep: 1 | 2 | 3 | 4;
+  fullName: string;
+  gender: 'Nam' | 'Nữ';
+  pregnancyStatus?: PregnancyStatus;
+  birthDate: string;
+  ethnicity: string;
+  bloodGroup: string;
+  documentNumbers: { cccd: string; passport: string };
+  insuranceNumber: string;
+  province: string;
+  ward: string;
+  addressDetail: string;
+  occupation: string;
+  workplace: string;
+  workplaceProvince: string;
+  workplaceWard: string;
+  phoneNumber: string;
+  email: string;
+  identityDocumentType: 'cccd' | 'passport';
+  checkupReason: string;
+  medicalHistory: TT25MedicalHistory;
+  targetPayment: TT25TargetPaymentInfo;
 }
 
 export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
@@ -82,35 +109,40 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
   onSubmit,
   lang = 'vi',
   initialCheckupReason,
+  saveDraft = false,
 }) => {
+  const [draft] = useState(() => saveDraft ? readRegistrationDraft<FormDraft>(branch, 'form') : null);
+  const reason = initialCheckupReason || CHECKUP_REASONS[0] || '';
+  // A draft made for another checkup reason keeps the person's details but not the reason defaults.
+  const reasonDraft = draft?.checkupReason === reason ? draft : null;
   const text = (vi: string, en: string, ja: string) => ({ vi, en, ja })[lang];
-  const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1);
+  const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(() => [1, 2, 3, 4].includes(draft?.currentStep ?? 0) ? draft!.currentStep! : 1);
 
   // Administrative state
-  const [fullName, setFullName] = useState('');
-  const [gender, setGender] = useState<'Nam' | 'Nữ'>('Nam');
-  const [pregnancyStatus, setPregnancyStatus] = useState<PregnancyStatus>();
+  const [fullName, setFullName] = useState(draft?.fullName ?? '');
+  const [gender, setGender] = useState<'Nam' | 'Nữ'>(draft?.gender ?? 'Nam');
+  const [pregnancyStatus, setPregnancyStatus] = useState<PregnancyStatus | undefined>(draft?.pregnancyStatus);
   const pregnancyId = useId();
-  const [birthDate, setBirthDate] = useState('');
+  const [birthDate, setBirthDate] = useState(draft?.birthDate ?? '');
   const defaultEthnicity = lang === 'vi' ? 'Kinh' : 'Người nước ngoài';
-  const [ethnicity, setEthnicity] = useState(defaultEthnicity);
-  const [bloodGroup, setBloodGroup] = useState('Chưa rõ');
-  const [documentNumbers, setDocumentNumbers] = useState({ cccd: '', passport: '' });
-  const [insuranceNumber, setInsuranceNumber] = useState('');
-  const [province, setProvince] = useState('');
-  const [ward, setWard] = useState('');
-  const [addressDetail, setAddressDetail] = useState('');
-  const [occupation, setOccupation] = useState('');
-  const [workplace, setWorkplace] = useState('');
-  const [workplaceProvince, setWorkplaceProvince] = useState('');
-  const [workplaceWard, setWorkplaceWard] = useState('');
+  const [ethnicity, setEthnicity] = useState(draft?.ethnicity ?? defaultEthnicity);
+  const [bloodGroup, setBloodGroup] = useState(draft?.bloodGroup ?? 'Chưa rõ');
+  const [documentNumbers, setDocumentNumbers] = useState({ cccd: '', passport: '', ...draft?.documentNumbers });
+  const [insuranceNumber, setInsuranceNumber] = useState(draft?.insuranceNumber ?? '');
+  const [province, setProvince] = useState(draft?.province ?? '');
+  const [ward, setWard] = useState(draft?.ward ?? '');
+  const [addressDetail, setAddressDetail] = useState(draft?.addressDetail ?? '');
+  const [occupation, setOccupation] = useState(draft?.occupation ?? '');
+  const [workplace, setWorkplace] = useState(draft?.workplace ?? '');
+  const [workplaceProvince, setWorkplaceProvince] = useState(draft?.workplaceProvince ?? '');
+  const [workplaceWard, setWorkplaceWard] = useState(draft?.workplaceWard ?? '');
   const [workplaceWards, setWorkplaceWards] = useState<Ward[]>([]);
-  const [phoneNumber, setPhoneNumber] = useState('');
-  const [email, setEmail] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState(draft?.phoneNumber ?? '');
+  const [email, setEmail] = useState(draft?.email ?? '');
   const emailId = useId();
   const identityId = useId();
   const fullNameId = useId();
-  const [identityDocumentType, setIdentityDocumentType] = useState<'cccd' | 'passport'>('cccd');
+  const [identityDocumentType, setIdentityDocumentType] = useState<'cccd' | 'passport'>(draft?.identityDocumentType ?? 'cccd');
   const isPassport = identityDocumentType === 'passport';
   const nameFormatError = isPassport && fullName.trim() && !isValidPassportName(fullName)
     ? PASSPORT_NAME_MESSAGE[lang]
@@ -129,27 +161,29 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
   const identityLabel = isPassport
     ? (text('Số hộ chiếu', 'Passport number', 'パスポート番号'))
     : (text('Số CCCD', 'Citizen ID (CCCD)', 'ベトナムの身分証明書番号（CCCD）'));
-  const [checkupReason, setCheckupReason] = useState(
-    initialCheckupReason || CHECKUP_REASONS[0] || '',
-  );
+  const checkupReason = reason;
   const companyRequired = requiresCompanyName(checkupReason);
   const phoneRequired = !isWorkPermitCheckup(checkupReason);
   const companyName = workplace.trim();
 
-  useEffect(() => {
-    if (initialCheckupReason) {
-      setCheckupReason(initialCheckupReason);
-      setTargetPayment(getDefaultTargetPaymentByReason(initialCheckupReason));
-    }
-  }, [initialCheckupReason]);
-
   // Medical History state
-  const [medicalHistory, setMedicalHistory] = useState<TT25MedicalHistory>(INITIAL_TT25_MEDICAL_HISTORY);
+  const [medicalHistory, setMedicalHistory] = useState<TT25MedicalHistory>(() => ({ ...INITIAL_TT25_MEDICAL_HISTORY, ...draft?.medicalHistory }));
 
   // Target & Payment Info state (Địa điểm khám mặc định auto tick CS KBCB)
   const [targetPayment, setTargetPayment] = useState<TT25TargetPaymentInfo>(() =>
-    getDefaultTargetPaymentByReason(initialCheckupReason || CHECKUP_REASONS[0]),
+    ({ ...getDefaultTargetPaymentByReason(reason), ...reasonDraft?.targetPayment }),
   );
+
+  useEffect(() => {
+    if (!saveDraft) return;
+    storeRegistrationDraft(branch, 'form', {
+      currentStep, fullName, gender, pregnancyStatus, birthDate, ethnicity, bloodGroup, documentNumbers,
+      insuranceNumber, province, ward, addressDetail, occupation, workplace, workplaceProvince, workplaceWard,
+      phoneNumber, email, identityDocumentType, checkupReason, medicalHistory, targetPayment,
+    } satisfies FormDraft);
+  }, [saveDraft, branch, currentStep, fullName, gender, pregnancyStatus, birthDate, ethnicity, bloodGroup,
+    documentNumbers, insuranceNumber, province, ward, addressDetail, occupation, workplace, workplaceProvince,
+    workplaceWard, phoneNumber, email, identityDocumentType, checkupReason, medicalHistory, targetPayment]);
 
   // Address & occupation lookup state
   const [provinces, setProvinces] = useState<Province[]>([]);
@@ -183,6 +217,12 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
         if (!isMounted) return;
         setProvinces(data);
         setLocationsLoaded(true);
+        const restoreWards = (name: string | undefined, setList: (wards: Ward[]) => void) => {
+          const found = name && data.find((p) => p.name === name || p.name_with_type === name);
+          if (found) loadWardsForProvince(found.code).then((list) => { if (isMounted) setList(list); }).catch(() => {});
+        };
+        restoreWards(draft?.province, setWards);
+        restoreWards(draft?.workplaceProvince, setWorkplaceWards);
       })
       .catch(() => {
         // Location loading will remain retryable
@@ -203,7 +243,7 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [draft]);
 
   const handleProvinceChange = (nextProvince: string) => {
     setProvince(nextProvince);

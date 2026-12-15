@@ -7,9 +7,8 @@ const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const sourceDir = path.resolve(__dirname, '../src/features/registration');
 
-function load(file, imports = {}, step) {
-  let source = fs.readFileSync(path.join(sourceDir, file), 'utf8');
-  if (step) source = source.replace('useState<1 | 2 | 3 | 4>(1)', `useState<1 | 2 | 3 | 4>(${step})`);
+function load(file, imports = {}) {
+  const source = fs.readFileSync(path.join(sourceDir, file), 'utf8');
   const code = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
@@ -37,9 +36,10 @@ function render(lang, step, targetPayment) {
     './cccdValidator': {},
     '../../../../../supabase/functions/_shared/passportName': load('../../../../supabase/functions/_shared/passportName.ts'),
     './locationService': {},
-  }, step);
+    '../flow/registrationDraft': { readRegistrationDraft: () => (step ? { currentStep: step } : null) },
+  });
   return renderToStaticMarkup(React.createElement(TT25RegistrationForm, {
-    lang, branch: 'q1', isLoading: false, onSubmit() {},
+    lang, branch: 'q1', isLoading: false, onSubmit() {}, saveDraft: true,
   }));
 }
 

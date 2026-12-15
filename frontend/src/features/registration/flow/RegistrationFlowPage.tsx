@@ -15,6 +15,8 @@ import { TT25RegistrationForm } from '../form/TT25RegistrationForm';
 import type { RegistrationResponse, TT25RegistrationData } from '../types';
 import { CONSENT_FORM_VERSION } from '../tt25Types';
 import { WelcomeScreen } from './WelcomeScreen';
+import { registrationErrorMessage } from './registrationErrors';
+import { clearRegistrationDraft, readRegistrationDraft, storeRegistrationDraft } from './registrationDraft';
 import { clearRegistrationReceipt, readRegistrationReceipt, storeRegistrationReceipt } from './registrationReceipt';
 import { readCustomerEditSession, REGISTRATION_EDIT_WINDOW_MS, storeCustomerEditSession } from './customerRegistrationEdit';
 import { useRegistrationAccess } from '../access/useRegistrationAccess';
@@ -28,13 +30,21 @@ function getBranchFromUrl(): BranchCode | null {
   return isBranchCode(branch) ? branch : null;
 }
 
-const japaneseRegistrationErrors: Record<string, string> = {
-  REGISTRATION_SESSION_INVALID: '受付のQRコードを読み取り直してください。',
-  REGISTRATION_SESSION_EXPIRED: '登録の有効時間が過ぎました。受付のQRコードを読み取り直してください。',
-  IDENTITY_DOCUMENT_COOLDOWN: '同じ身分証明書またはパスポートで登録済みです。前回の登録から1時間経過してからお試しください。',
-  RATE_LIMITED: '少し時間をおいてから、もう一度お試しください。',
-  PAYLOAD_TOO_LARGE: '入力内容が長すぎます。記述欄の内容を短くしてから、もう一度お試しください。',
-};
+interface FlowDraft {
+  step: 'reason' | 'consent' | 'form';
+  selectedReason: string;
+  consentAgreed: boolean;
+  advertisingConsentAgreed?: boolean;
+}
+
+function readFlowDraft(branch: BranchCode | null, assisted: boolean): Partial<FlowDraft> | null {
+  // Staff at reception register customers back to back, so their device keeps no draft.
+  return assisted ? null : readRegistrationDraft<FlowDraft>(branch, 'flow');
+}
+
+function draftStep(draft: Partial<FlowDraft> | null): FlowDraft['step'] | 'welcome' {
+  return draft?.step === 'reason' || draft?.step === 'consent' || draft?.step === 'form' ? draft.step : 'welcome';
+}
 
 export function RegistrationFlowPage() {
   const branch = getBranchFromUrl();
@@ -43,6 +53,7 @@ export function RegistrationFlowPage() {
   const accessReady = access.state.status === 'ready' && access.state.session.branch === branch;
   const [editSession, setEditSession] = useState(() => assisted ? null : readCustomerEditSession(branch));
   const [receipt, setReceipt] = useState(() => assisted ? null : editSession?.receipt ?? readRegistrationReceipt(branch));
+  const [flowDraft] = useState(() => readFlowDraft(branch, assisted));
   const [lang, setLang] = useState<SupportedLanguage>(() => {
     const saved = localStorage.getItem('dym_registration_lang');
     return saved === 'en' || saved === 'ja' ? saved : 'vi';
@@ -50,10 +61,10 @@ export function RegistrationFlowPage() {
 
   const [step, setStep] = useState<
     'welcome' | 'reason' | 'consent' | 'form' | 'success'
-  >(() => receipt ? 'success' : 'welcome');
-  const [selectedReason, setSelectedReason] = useState<string>('');
-  const [consentAgreed, setConsentAgreed] = useState<boolean>(true);
-  const [advertisingConsentAgreed, setAdvertisingConsentAgreed] = useState<boolean>();
+  >(() => receipt ? 'success' : draftStep(flowDraft));
+  const [selectedReason, setSelectedReason] = useState<string>(flowDraft?.selectedReason ?? '');
+  const [consentAgreed, setConsentAgreed] = useState<boolean>(flowDraft?.consentAgreed ?? true);
+  const [advertisingConsentAgreed, setAdvertisingConsentAgreed] = useState<boolean | undefined>(flowDraft?.advertisingConsentAgreed);
   const [isLoading, setIsLoading] = useState(false);
   const [showPageLoader, setShowPageLoader] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +79,7 @@ export function RegistrationFlowPage() {
     setReceipt(saved);
     setQueueNumber(saved?.queueNumber ?? '');
     setRegisteredData(null);
-    setStep(saved ? 'success' : 'welcome');
+    setStep(saved ? 'success' : draftStep(readFlowDraft(branch, assisted)));
   }, [branch, assisted]);
 
   useEffect(() => {
@@ -88,6 +99,11 @@ export function RegistrationFlowPage() {
       document.removeEventListener('visibilitychange', expireReceipt);
     };
   }, [receipt, branch, editSession]);
+
+  useEffect(() => {
+    if (assisted || !branch || step === 'welcome' || step === 'success') return;
+    storeRegistrationDraft(branch, 'flow', { step, selectedReason, consentAgreed, advertisingConsentAgreed });
+  }, [assisted, branch, step, selectedReason, consentAgreed, advertisingConsentAgreed]);
 
   const registrationApiUrl = import.meta.env.VITE_REGISTRATION_API_URL;
 
@@ -184,6 +200,7 @@ export function RegistrationFlowPage() {
           queueNumber: formattedQueueNumber,
         });
         setStep('success');
+        clearRegistrationDraft();
 
         // Patient details remain in memory; only the queue receipt persists.
         const nextReceipt = {
@@ -209,7 +226,7 @@ export function RegistrationFlowPage() {
         if (result?.code === 'INVALID_DATA') {
           return result;
         }
-        const message = lang === 'ja' ? japaneseRegistrationErrors[result?.code ?? ''] : result?.error;
+        const message = registrationErrorMessage(lang, result?.code, result?.error);
         throw new Error(message || translations[lang].saveError);
       }
     } catch (err: unknown) {
@@ -244,6 +261,7 @@ export function RegistrationFlowPage() {
       storeCustomerEditSession(null);
     }
     access.invalidate();
+    clearRegistrationDraft();
     setError(null);
 
     localStorage.removeItem('dym_registration_step');
@@ -347,6 +365,7 @@ export function RegistrationFlowPage() {
               branch={branch!}
               lang={lang}
               initialCheckupReason={selectedReason}
+              saveDraft={!assisted}
             />
           ) : (
             <SuccessView
