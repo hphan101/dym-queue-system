@@ -83,15 +83,18 @@ test('personnel CRUD persists trimmed identifiers and rejects malformed identity
   await service.saveMedicalPersonnel(input);
   await service.saveMedicalPersonnel({ ...input, id: 'existing' });
   await service.bulkImportMedicalPersonnel([input]);
-  assert.equal(writes.length, 3);
-  for (const payload of writes) {
+  // Bulk import upserts without identity columns (column-restricted), then updates them separately.
+  assert.equal(writes.length, 4);
+  const [created, updated, imported, importedIdentity] = writes;
+  for (const payload of [created, updated, importedIdentity]) {
     assert.equal(payload.identity_number, '001090000001');
     assert.equal(payload.practicing_certificate, 'CCHN-123');
-    assert.equal(payload.fixed_cost, 1500000);
   }
+  for (const payload of [created, updated, imported]) assert.equal(payload.fixed_cost, 1500000);
+  assert.equal('identity_number' in imported || 'practicing_certificate' in imported, false);
   await assert.rejects(service.saveMedicalPersonnel({ ...input, identity_number: '123' }), /12/);
   await assert.rejects(service.bulkImportMedicalPersonnel([{ ...input, practicing_certificate: 'x'.repeat(101) }]), /100/);
-  assert.equal(writes.length, 3);
+  assert.equal(writes.length, 4);
 });
 
 test('downloaded Excel template matches the new import order and keeps CCCD as text', () => {
@@ -114,4 +117,17 @@ test('downloaded Excel template matches the new import order and keeps CCCD as t
   }
   assert.match(sheet, /<c r="C2"[^>]*t="inlineStr"[^>]*>.*?001090000001/);
   assert.match(sheet, /<c r="G2"[^>]*><v>1500000<\/v>/);
+});
+
+test('personnel list merges identity numbers from the permission-gated RPC and fails closed without them', async () => {
+  const rows = { medical_personnel: [{ id: 'p1', full_name: 'An', fixed_cost: '1' }, { id: 'p2', full_name: 'Bình', fixed_cost: '2' }], roster_assignments: [] };
+  const from = (table) => ({
+    select() { return this; },
+    order() { return this; },
+    then(resolve) { return Promise.resolve({ data: rows[table], error: null }).then(resolve); },
+  });
+  const identity = [{ id: 'p1', identity_number: '001090000001', practicing_certificate: 'CCHN-1' }];
+  const list = await loadService({ from, rpc: async () => ({ data: identity, error: null }) }).fetchMedicalPersonnel();
+  assert.deepEqual(list.map((p) => [p.id, p.identity_number, p.practicing_certificate]), [['p1', '001090000001', 'CCHN-1'], ['p2', '', '']]);
+  await assert.rejects(loadService({ from, rpc: async () => ({ data: null, error: { message: 'rpc down' } }) }).fetchMedicalPersonnel(), /rpc down/);
 });

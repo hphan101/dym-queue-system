@@ -821,6 +821,7 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
           nextActive,
         );
         const merged: MedicalPersonnel = {
+          ...person, // the update response omits identity columns
           ...updated,
           assignment_count: person.assignment_count ?? 0,
         };

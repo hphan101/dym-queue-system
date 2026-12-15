@@ -20,6 +20,8 @@ export function apiErrorMessage(code?: string) {
       return 'Trên bản thử, dùng tài khoản bắt đầu bằng demo-, tên có chữ “thử” và chọn chi nhánh được cấp quyền.';
     case 'ADMIN_REQUIRED':
       return 'Tài khoản chưa được cấp quyền thực hiện thao tác này.';
+    case 'STAFF_SCOPE_EXCEEDED':
+      return 'Chỉ quản trị viên mới được cấp vai trò quản trị, cấp quyền hoặc chi nhánh mà bạn không có, hoặc thao tác trên tài khoản có quyền cao hơn bạn.';
     case 'PERMISSION_API_NOT_READY':
       return 'Cần cập nhật database và API phân quyền trước khi lưu. Các quyền hiện tại chưa bị thay đổi.';
     case 'STAFF_NOT_FOUND':

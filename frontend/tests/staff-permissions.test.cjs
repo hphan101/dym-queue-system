@@ -5,7 +5,7 @@ const path = require('node:path');
 const ts = require('typescript');
 const { PGlite } = require('@electric-sql/pglite');
 const { pg_trgm: pgTrgm } = require('@electric-sql/pglite/contrib/pg_trgm');
-const { PERMISSION_MODULES, PERMISSION_ACTIONS, getDefaultPermissions, parsePermissions, hasPermission } = require('./helpers/staff-permissions.cjs');
+const { PERMISSION_MODULES, PERMISSION_ACTIONS, getDefaultPermissions, parsePermissions, hasPermission, isWithinStaffScope } = require('./helpers/staff-permissions.cjs');
 
 test('new staff starts without a role or grants and cannot save until a role is chosen', async () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../src/features/admin/accounts/StaffPage.tsx'), 'utf8');
@@ -147,6 +147,33 @@ test('database matrix enforces grants, denied mutations and branch scope through
     await db.exec(`select set_config('request.uid','${user}',false); select set_config('request.role','authenticated',false); set role authenticated;`);
     assert.equal((await db.query(`select public.has_permission('clinic') as allowed`)).rows[0].allowed, true);
     assert.equal((await db.query(`select public.has_permission('staff','update') as allowed`)).rows[0].allowed, false);
+    // Roster readers see personnel without national ID or certificate numbers.
+    await db.exec('reset role');
+    const { rows: hiddenColumns } = await db.query(`select column_name from information_schema.columns
+      where table_schema='public' and table_name='medical_personnel'
+        and not has_column_privilege('authenticated','public.medical_personnel',column_name,'SELECT') order by 1`);
+    assert.deepEqual(hiddenColumns.map((row) => row.column_name), ['identity_number', 'practicing_certificate']);
+    await db.exec('set role authenticated');
+    await db.query('select id, full_name, fixed_cost from public.medical_personnel');
+    await assert.rejects(db.query('select identity_number from public.medical_personnel'), /permission denied/);
+    await db.exec('reset role');
+    const personnelManager = { ...permissions, personnel: { view: true, create: true, update: true, delete: false } };
+    await db.query(`update public.profiles set permissions=$2::jsonb where user_id=$1`, [user, JSON.stringify(personnelManager)]);
+    await db.exec('set role authenticated');
+    await db.query(`insert into public.medical_personnel(personnel_code,full_name,role_type,identity_number) values('T1','Test doctor','doctor','001090000001') returning id`);
+    assert.deepEqual((await db.query('select identity_number from public.get_personnel_identity()')).rows, [{ identity_number: '001090000001' }]);
+    // Bulk import path: upsert readable columns, then write identity columns with a plain update.
+    await assert.rejects(db.query(`insert into public.medical_personnel(personnel_code,full_name,role_type,identity_number) values('T1','Test doctor','doctor','001090000002')
+      on conflict (personnel_code) do update set identity_number=excluded.identity_number`), /permission denied/);
+    await db.query(`insert into public.medical_personnel(personnel_code,full_name,role_type) values('T1','Test doctor','doctor')
+      on conflict (personnel_code) do update set full_name=excluded.full_name returning id, full_name`);
+    await db.query(`update public.medical_personnel set identity_number='001090000002', practicing_certificate='CCHN-1' where personnel_code='T1' returning id, is_active`);
+    assert.deepEqual((await db.query('select identity_number, practicing_certificate from public.get_personnel_identity()')).rows,
+      [{ identity_number: '001090000002', practicing_certificate: 'CCHN-1' }]);
+    await db.exec('reset role');
+    await db.query(`update public.profiles set permissions=$2::jsonb where user_id=$1`, [user, JSON.stringify(permissions)]);
+    await db.exec('set role authenticated');
+    assert.deepEqual((await db.query('select * from public.get_personnel_identity()')).rows, []);
     await assert.rejects(db.query(`insert into public.clinic_rooms(branch_code,room_name) values('q1','Denied room')`));
     await assert.rejects(db.query(`select * from public.get_dashboard_registrations('q1',current_date)`), /PERMISSION_DENIED/);
     await assert.rejects(db.query(`select * from public.get_reception_trend(2024)`), /PERMISSION_DENIED/);
@@ -308,4 +335,19 @@ test('database matrix enforces grants, denied mutations and branch scope through
     await db.exec('set role authenticated');
     await assert.rejects(db.query(`select * from public.get_reception_trend(2024)`), /PERMISSION_DENIED/);
   } finally { await db.close(); }
+});
+
+test('non-admin staff managers cannot create or manage accounts stronger than themselves', () => {
+  const managerPermissions = getDefaultPermissions('receptionist');
+  managerPermissions.staff = { view: true, create: true, update: true, delete: true };
+  const manager = { role: 'receptionist', permissions: managerPermissions, canEditRosterHistory: false, branchIds: ['q7'] };
+  const peer = { role: 'receptionist', permissions: null, canEditRosterHistory: false, branchIds: ['q7'] };
+  assert.equal(isWithinStaffScope(manager, peer), true);
+  assert.equal(isWithinStaffScope(manager, manager), true);
+  assert.equal(isWithinStaffScope(manager, { ...manager, role: 'admin', permissions: null }), false);
+  assert.equal(isWithinStaffScope(manager, { ...peer, branchIds: ['q1'] }), false);
+  assert.equal(isWithinStaffScope(manager, { ...peer, role: 'operator' }), false);
+  assert.equal(isWithinStaffScope(manager, { ...peer, canEditRosterHistory: true }), false);
+  const admin = { role: 'admin', permissions: null, canEditRosterHistory: false, branchIds: [] };
+  assert.equal(isWithinStaffScope(admin, { ...peer, role: 'admin', branchIds: ['q1', 'q7'] }), true);
 });

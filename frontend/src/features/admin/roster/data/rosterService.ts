@@ -337,22 +337,33 @@ export function getPersonnelIdentityError(
   return null;
 }
 
+// identity_number and practicing_certificate are not readable by column; they come from
+// get_personnel_identity, which returns rows only for the personnel permission.
+const PERSONNEL_COLUMNS =
+  'id, personnel_code, full_name, role_type, phone_number, email, fixed_cost, is_active, created_at, updated_at, specialties';
+
 export async function fetchMedicalPersonnel(): Promise<MedicalPersonnel[]> {
-  const [personnelRes, assignRefsRes] = await Promise.all([
+  const [personnelRes, assignRefsRes, identityRes] = await Promise.all([
     supabase
       .from('medical_personnel')
-      .select('*')
+      .select(PERSONNEL_COLUMNS)
       .order('is_active', { ascending: false })
       .order('role_type', { ascending: true })
       .order('personnel_code', { ascending: true }),
     supabase.from('roster_assignments').select('personnel_id'),
+    supabase.rpc('get_personnel_identity'),
   ]);
 
-  if (personnelRes.error) {
+  // Without identity data an edit would save blanks over the stored numbers.
+  if (personnelRes.error || identityRes.error) {
     throw new Error(
-      personnelRes.error.message || 'Không thể tải danh mục nhân sự.',
+      (personnelRes.error ?? identityRes.error)?.message || 'Không thể tải danh mục nhân sự.',
     );
   }
+  const identityById = new Map(
+    ((identityRes.data ?? []) as Array<Pick<MedicalPersonnel, 'id' | 'identity_number' | 'practicing_certificate'>>)
+      .map((row) => [row.id, row]),
+  );
 
   const countByPersonId = new Map<string, number>();
   for (const row of (assignRefsRes.data ?? []) as Array<{
@@ -367,6 +378,8 @@ export async function fetchMedicalPersonnel(): Promise<MedicalPersonnel[]> {
 
   return ((personnelRes.data ?? []) as MedicalPersonnel[]).map((row) => ({
     ...row,
+    identity_number: identityById.get(row.id)?.identity_number ?? '',
+    practicing_certificate: identityById.get(row.id)?.practicing_certificate ?? '',
     fixed_cost: Number(row.fixed_cost ?? 0),
     assignment_count: countByPersonId.get(row.id) ?? 0,
   }));
@@ -401,7 +414,7 @@ export async function saveMedicalPersonnel(
       .from('medical_personnel')
       .update(payload)
       .eq('id', input.id)
-      .select('*')
+      .select(PERSONNEL_COLUMNS)
       .single();
 
     if (error) {
@@ -412,6 +425,8 @@ export async function saveMedicalPersonnel(
     }
     return {
       ...(data as MedicalPersonnel),
+      identity_number: payload.identity_number,
+      practicing_certificate: payload.practicing_certificate,
       fixed_cost: Number(data.fixed_cost ?? 0),
     };
   }
@@ -419,7 +434,7 @@ export async function saveMedicalPersonnel(
   const { data, error } = await supabase
     .from('medical_personnel')
     .insert(payload)
-    .select('*')
+    .select(PERSONNEL_COLUMNS)
     .single();
 
   if (error) {
@@ -431,6 +446,8 @@ export async function saveMedicalPersonnel(
 
   return {
     ...(data as MedicalPersonnel),
+    identity_number: payload.identity_number,
+    practicing_certificate: payload.practicing_certificate,
     fixed_cost: Number(data.fixed_cost ?? 0),
     assignment_count: 0,
   };
@@ -444,7 +461,7 @@ export async function setMedicalPersonnelActiveStatus(
     .from('medical_personnel')
     .update({ is_active: isActive, updated_at: new Date().toISOString() })
     .eq('id', id)
-    .select('*')
+    .select(PERSONNEL_COLUMNS)
     .single();
 
   if (error) {
@@ -476,12 +493,6 @@ export async function bulkImportMedicalPersonnel(
   const payloads = items.map((item) => ({
     personnel_code: item.personnel_code.trim().toUpperCase(),
     full_name: item.full_name.trim(),
-    ...(item.identity_number !== undefined
-      ? { identity_number: item.identity_number.trim() }
-      : {}),
-    ...(item.practicing_certificate !== undefined
-      ? { practicing_certificate: item.practicing_certificate.trim() }
-      : {}),
     ...(item.specialties !== undefined
       ? { specialties: validateDoctorSpecialties(item.specialties) }
       : {}),
@@ -496,10 +507,26 @@ export async function bulkImportMedicalPersonnel(
   const { data, error } = await supabase
     .from('medical_personnel')
     .upsert(payloads, { onConflict: 'personnel_code' })
-    .select('*');
+    .select(PERSONNEL_COLUMNS);
 
   if (error) {
     throw new Error(error.message || 'Không thể nhập danh sách nhân sự.');
+  }
+
+  // Upsert cannot write identity columns (ON CONFLICT needs SELECT on them), so update them separately.
+  // shortcut: one request per row and not atomic with the upsert; move into an RPC if imports get large.
+  const identityResults = await Promise.all(items.map((item) => {
+    const identity = {
+      ...(item.identity_number !== undefined ? { identity_number: item.identity_number.trim() } : {}),
+      ...(item.practicing_certificate !== undefined ? { practicing_certificate: item.practicing_certificate.trim() } : {}),
+    };
+    return Object.keys(identity).length === 0
+      ? null
+      : supabase.from('medical_personnel').update(identity).eq('personnel_code', item.personnel_code.trim().toUpperCase());
+  }));
+  const identityError = identityResults.find((result) => result?.error)?.error;
+  if (identityError) {
+    throw new Error(identityError.message || 'Không thể lưu CCCD/CCHN khi nhập danh sách nhân sự.');
   }
 
   return ((data ?? []) as MedicalPersonnel[]).map((row) => ({

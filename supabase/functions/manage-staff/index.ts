@@ -1,4 +1,4 @@
-import { hasPermission, parsePermissions, type StaffPermissions, type PermissionAction } from "../_shared/staffPermissions.ts";
+import { hasPermission, isWithinStaffScope, parsePermissions, type StaffPermissions, type StaffScope, type PermissionAction } from "../_shared/staffPermissions.ts";
 import { type SupabaseClient, type User } from "npm:@supabase/supabase-js@2";
 import {
   CONTROL_CHARACTERS,
@@ -216,6 +216,27 @@ async function getAdminActor(
   return { ok: true, user: userData.user };
 }
 
+async function loadStaffScope(
+  serviceClient: SupabaseClient,
+  userId: string,
+): Promise<StaffScope | null> {
+  const [{ data: profile, error: profileError }, { data: access, error: accessError }] = await Promise.all([
+    serviceClient.from("profiles").select("role, permissions, can_edit_roster_history").eq("user_id", userId).maybeSingle(),
+    serviceClient.from("staff_branch_access").select("branch_id").eq("user_id", userId),
+  ]);
+  if (profileError || accessError || !profile) return null;
+  return {
+    role: String(profile.role),
+    permissions: profile.permissions ?? null,
+    canEditRosterHistory: Boolean(profile.can_edit_roster_history),
+    branchIds: (access ?? []).map((row) => String(row.branch_id)),
+  };
+}
+
+function scopeExceeded(origin: string | null): Response {
+  return jsonResponse({ success: false, code: "STAFF_SCOPE_EXCEEDED" }, 403, origin);
+}
+
 async function getBranchIds(
   serviceClient: SupabaseClient,
   branchCodes: string[],
@@ -339,10 +360,19 @@ async function listStaff(serviceClient: SupabaseClient, databaseClient: Supabase
 async function handleCreateStaff(
   serviceClient: SupabaseClient,
   actor: User,
+  actorScope: StaffScope,
   payload: CreateStaffInput,
   origin: string | null,
 ): Promise<Response> {
   const branches = await getBranchIds(serviceClient, payload.branchCodes);
+  if (!isWithinStaffScope(actorScope, {
+    role: payload.role,
+    permissions: payload.permissions,
+    canEditRosterHistory: payload.canEditRosterHistory,
+    branchIds: branches.map((branch) => branch.id),
+  })) {
+    return scopeExceeded(origin);
+  }
   const existingAccount = await findAuthUserByLoginName(
     serviceClient,
     payload.loginName,
@@ -407,6 +437,7 @@ async function handleCreateStaff(
 async function handleUpdateStaff(
   serviceClient: SupabaseClient,
   actor: User,
+  actorScope: StaffScope,
   payload: UpdateStaffInput,
   origin: string | null,
 ): Promise<Response> {
@@ -442,6 +473,22 @@ async function handleUpdateStaff(
 
   if (oldProfileError || oldAccessError || !oldProfile) {
     return jsonResponse({ success: false, code: "STAFF_NOT_FOUND" }, 404, origin);
+  }
+
+  const currentScope: StaffScope = {
+    role: String(oldProfile.role),
+    permissions: oldProfile.permissions ?? null,
+    canEditRosterHistory: Boolean(oldProfile.can_edit_roster_history),
+    branchIds: oldAccess.map((access) => String(access.branch_id)),
+  };
+  const nextScope: StaffScope = {
+    role: payload.role,
+    permissions: payload.permissions ?? oldProfile.permissions ?? null,
+    canEditRosterHistory: payload.canEditRosterHistory,
+    branchIds: branches.map((branch) => branch.id),
+  };
+  if (!isWithinStaffScope(actorScope, currentScope) || !isWithinStaffScope(actorScope, nextScope)) {
+    return scopeExceeded(origin);
   }
 
   const { error: profileError } = await serviceClient
@@ -703,11 +750,17 @@ Deno.serve(async (request: Request): Promise<Response> => {
     const action: PermissionAction = payload.action === "create" ? "create" : payload.action === "delete" ? "delete" : "update";
     const mutationActor = await getAdminActor(serviceClient, accessToken, action);
     if (!mutationActor.ok) return jsonResponse({ success: false, code: mutationActor.code }, mutationActor.status, origin);
+    const actorScope = await loadStaffScope(serviceClient, actor.id);
+    if (!actorScope) return jsonResponse({ success: false, code: "ADMIN_REQUIRED" }, 403, origin);
+    if (payload.action === "set-active" || payload.action === "reset-password" || payload.action === "delete") {
+      const targetScope = await loadStaffScope(serviceClient, payload.userId);
+      if (targetScope && !isWithinStaffScope(actorScope, targetScope)) return scopeExceeded(origin);
+    }
     switch (payload.action) {
       case "create":
-        return await handleCreateStaff(serviceClient, actor, payload, origin);
+        return await handleCreateStaff(serviceClient, actor, actorScope, payload, origin);
       case "update":
-        return await handleUpdateStaff(serviceClient, actor, payload, origin);
+        return await handleUpdateStaff(serviceClient, actor, actorScope, payload, origin);
       case "set-active":
         return await handleSetActive(serviceClient, actor, payload, origin);
       case "reset-password":

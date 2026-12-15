@@ -45,3 +45,22 @@ export function parsePermissions(value: unknown): StaffPermissions | null {
 export function hasPermission(role: string, permissions: StaffPermissions | null | undefined, module: PermissionModule, action: PermissionAction = 'view'): boolean {
   return (permissions ?? getDefaultPermissions(role))[module]?.[action] === true;
 }
+
+export interface StaffScope {
+  role: string;
+  permissions: StaffPermissions | null;
+  canEditRosterHistory: boolean;
+  branchIds: string[];
+}
+
+// A non-admin staff manager may only create or manage accounts no more powerful than itself,
+// otherwise it could grant itself admin or take over a stronger account via password reset.
+export function isWithinStaffScope(actor: StaffScope, target: StaffScope): boolean {
+  if (actor.role === 'admin') return true;
+  if (target.role === 'admin') return false;
+  if (target.canEditRosterHistory && !actor.canEditRosterHistory) return false;
+  const granted = target.permissions ?? getDefaultPermissions(target.role);
+  return PERMISSION_MODULES.every(({ key, actions }) =>
+    actions.every((action) => !granted[key][action] || hasPermission(actor.role, actor.permissions, key, action))) &&
+    target.branchIds.every((id) => actor.branchIds.includes(id));
+}
