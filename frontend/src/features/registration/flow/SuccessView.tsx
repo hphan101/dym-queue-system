@@ -204,22 +204,23 @@ export const SuccessView: React.FC<SuccessViewProps> = ({ queueNumber, data, onR
         </button>
       </div>
 
-      {data && (
+      {/* Mount the modals only when opened: rendering them starts loading the ~1 MB PDF bundle. */}
+      {data && (isPrintModalOpen || isConsentModalOpen) && (
         <React.Suspense fallback={null}>
-          <TT25PrintModal
+          {isPrintModalOpen && <TT25PrintModal
             isOpen={isPrintModalOpen}
             onClose={handleClosePrintModal}
             data={data}
             lang={lang}
             allowPrint={false}
-          />
-          <ConsentPrintModal
+          />}
+          {isConsentModalOpen && <ConsentPrintModal
             isOpen={isConsentModalOpen}
             onClose={handleCloseConsentModal}
             data={data}
             lang={lang}
             allowPrint={false}
-          />
+          />}
         </React.Suspense>
       )}
     </div>
