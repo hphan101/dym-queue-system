@@ -32,6 +32,7 @@ interface QueueMetricsProps {
   isMutating: boolean;
   isDataLoading: boolean;
   counts: Record<QueueStatus, number>;
+  nextUp: string | null;
   totalDayCount: number;
   pendingAction: 'next' | 'recall' | null;
   onCallNext: () => void;
@@ -46,6 +47,7 @@ export function QueueMetrics({
   isMutating,
   isDataLoading,
   counts,
+  nextUp,
   totalDayCount,
   pendingAction,
   onCallNext,
@@ -141,7 +143,7 @@ export function QueueMetrics({
               </span>
               <span className="dym-btn-call-sub">
                 {counts.waiting > 0
-                  ? `Còn ${counts.waiting} khách đang chờ`
+                  ? `${nextUp ? `Tiếp theo: ${nextUp} · ` : ''}Còn ${counts.waiting} khách đang chờ`
                   : 'Hàng chờ hiện tại đang trống'}
               </span>
             </div>

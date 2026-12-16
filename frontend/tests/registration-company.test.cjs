@@ -18,6 +18,7 @@ const constants = load('frontend/src/features/registration/tt25Constants.ts');
 const http = load('supabase/functions/_shared/http.ts');
 const api = load('supabase/functions/_shared/registrationPayload.ts', {
   './http.ts': http, './passportName.ts': load('supabase/functions/_shared/passportName.ts'),
+  './phone.ts': load('supabase/functions/_shared/phone.ts'),
 });
 const validCustomer = { branch: 'q1', fullName: 'NGUYEN VAN A', phoneNumber: '0901234567', birthDate: '2000-01-01', gender: 'Nam', cccd: 'B1234567', province: 'Hà Nội', ward: 'Cầu Giấy', addressDetail: '123 đường A' };
 
@@ -68,11 +69,22 @@ test('only Work Permit accepts a blank phone number, and supplied numbers are va
     for (const [phoneNumber, valid] of [
       [undefined, workPermit], ['', workPermit], ['  ', workPermit],
       ['123', false], ['abc', false], ['0901234567', true],
+      ['+84 901 234 567', true], ['84901234567', true], ['+84 0901 234 567', true], ['+1 202 555 0100', false],
     ]) {
       const payload = api.parsePayload({ ...validCustomer, companyName: 'DYM MEDICAL', checkupReason, phoneNumber });
       assert.equal(Boolean(payload && !api.getInvalidPayloadField(payload)), valid, JSON.stringify({ checkupReason, phoneNumber }));
     }
   }
+});
+
+test('+84 phone numbers are stored in the local 0 format', () => {
+  const { normalizePhoneNumber } = load('supabase/functions/_shared/phone.ts');
+  assert.equal(normalizePhoneNumber('+84 901 234 567'), '0901234567');
+  assert.equal(normalizePhoneNumber('(+84) 0901-234-567'), '0901234567');
+  assert.equal(normalizePhoneNumber('0901 234 567'), '0901234567');
+  assert.equal(normalizePhoneNumber('84123'), '84123');
+  const payload = api.parsePayload({ ...validCustomer, companyName: 'DYM MEDICAL', checkupReason: constants.CHECKUP_REASONS[0], phoneNumber: '+84901234567' });
+  assert.equal(payload.phoneNumber, '0901234567');
 });
 
 test('explicit passports bypass CCCD format, while CCCD and legacy submissions retain their checks', () => {
@@ -96,10 +108,11 @@ test('explicit passports bypass CCCD format, while CCCD and legacy submissions r
 
 test('passport names accept Vietnamese accents and name separators but reject non-Latin scripts', () => {
   const data = { ...validCustomer, checkupReason: constants.CHECKUP_REASONS[2], identityDocumentType: 'passport' };
-  for (const fullName of ['Yamada Taro', 'CAI, XIN HONG', "Anne-Marie O'Brien", 'ANNE O’BRIEN', 'Nguyễn Văn A', 'Đặng Mỹ Duyên'.normalize('NFD')]) {
+  for (const fullName of ['Yamada Taro', 'CAI, XIN HONG', "Anne-Marie O'Brien", 'ANNE O’BRIEN', 'Nguyễn Văn A', 'Đặng Mỹ Duyên'.normalize('NFD'),
+    'Łukasz Šimek', 'Ayşe Öztürk', 'Weiß', 'Dvořák Zoë']) {
     assert.equal(api.getInvalidPayloadField(api.parsePayload({ ...data, fullName })), undefined);
   }
-  for (const fullName of ['山田 太郎', '王小明', 'CAI, 王小明', 'CAI,', ', CAI', 'Taro 山田', 'YAMADA 2', 'ＮＡＭＥ']) {
+  for (const fullName of ['山田 太郎', '王小明', 'CAI, 王小明', 'CAI,', ', CAI', 'Taro 山田', 'YAMADA 2', 'ＮＡＭＥ', 'Иван Петров', 'Γιάννης']) {
     assert.equal(api.getInvalidPayloadField(api.parsePayload({ ...data, fullName })), 'fullName');
   }
   assert.equal(api.getInvalidPayloadField(api.parsePayload({ ...data, fullName: '王小明', identityDocumentType: undefined })), 'fullName');
@@ -223,6 +236,7 @@ test('a submitted QR session can edit only its original waiting registration wit
     const receipt = (await db.query(request, [hash, extras])).rows[0];
     await db.exec(migration('20261127100000_require_latin_passport_names.sql'));
     await db.exec(migration('20261203100000_allow_commas_in_passport_names.sql'));
+    await db.exec(migration('20261216090000_allow_extended_latin_passport_names.sql'));
     await db.query('update public.registrations set full_name = full_name where id = $1', [receipt.registration_id]);
     await db.query("update public.registration_access_sessions set expires_at = now() - interval '1 second' where token_hash = $1", [hash]);
 
@@ -240,6 +254,8 @@ test('a submitted QR session can edit only its original waiting registration wit
     await assert.rejects(edit({ fullName: '山田 太郎', phoneNumber: '' }), (error) =>
       error.message === 'INVALID_DATA' && error.detail === 'fullName' && error.hint === 'passport_name');
     assert.equal((await edit()).details.phoneNumber, '0901234567');
+    assert.equal((await edit({ fullName: 'ŁUKASZ ŠIMEK', phoneNumber: '' })).details.fullName, 'ŁUKASZ ŠIMEK');
+    await assert.rejects(edit({ fullName: 'ИВАН ПЕТРОВ' }), (error) => error.hint === 'passport_name');
 
     const changes = { fullName: 'CAI, XIN HONG', phoneNumber: '', email: '', province: 'Thành phố Hồ Chí Minh',
       ward: 'Phường Sài Gòn', addressDetail: '45 đường B', workplace: 'Công ty thử' };
@@ -253,7 +269,8 @@ test('a submitted QR session can edit only its original waiting registration wit
     assert.equal(row.tt25_data.email, undefined);
     assert.equal(row.tt25_data.consentAgreed, true);
     assert.equal(row.tt25_data.pregnancyStatus, 'suspected');
-    assert.equal((await db.query('select count(*)::int as n from public.audit_logs')).rows[0].n, 1);
+    // One audit row for the Ł/Š name edit and one for the edit above; repeats are not logged.
+    assert.equal((await db.query('select count(*)::int as n from public.audit_logs')).rows[0].n, 2);
 
     await db.query(`update public.registrations set phone_number = '0901234567', tt25_data = tt25_data || $1::jsonb`, [{ checkupReason: constants.CHECKUP_REASONS[0] }]);
     await assert.rejects(edit({ workplace: '' }), (error) => error.detail === 'workplace');

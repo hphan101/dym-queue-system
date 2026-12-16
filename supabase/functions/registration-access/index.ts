@@ -2,6 +2,7 @@ import { hasPermission } from "../_shared/staffPermissions.ts";
 import { getBearerToken, getClientIp, isOriginAllowed, isRecord, jsonResponse, responseHeaders } from "../_shared/http.ts";
 import { createAdminClient, getSupabaseSecretKey } from "../_shared/supabase.ts";
 import { countExpiredQrFailure } from "../_shared/registrationFailureResponse.ts";
+import { normalizePhoneNumber } from "../_shared/phone.ts";
 import {
   createQrChallenge, createRegistrationSessionToken, hashRegistrationSession,
   REGISTRATION_SESSION_MS, SESSION_TOKEN_PATTERN, verifyQrChallenge,
@@ -85,7 +86,9 @@ Deno.serve(async (request: Request): Promise<Response> => {
       const { data, error } = await client.rpc("edit_registration_with_session", {
         p_session_hash: await hashRegistrationSession(body.sessionToken),
         p_branch_code: branch,
-        p_changes: body.changes ?? null,
+        p_changes: isRecord(body.changes) && typeof body.changes.phoneNumber === "string"
+          ? { ...body.changes, phoneNumber: normalizePhoneNumber(body.changes.phoneNumber) }
+          : body.changes ?? null,
       });
       switch (error?.message) {
         case "EDIT_SESSION_INVALID": return jsonResponse({ code: error.message }, 403, origin);

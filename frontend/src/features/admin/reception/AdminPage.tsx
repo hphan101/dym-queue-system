@@ -355,6 +355,12 @@ export function AdminPage({
     );
   }, [normalizedQuery, registrationDetails, rowsForDay, searchIdentity]);
 
+  // call_next_queue takes the lowest waiting number, so show staff who that will be.
+  const nextWaiting = useMemo(() => rowsForDay.reduce<RegistrationRow | null>(
+    (lowest, row) => row.status === 'waiting' && (!lowest || Number(row.queueNumber) < Number(lowest.queueNumber)) ? row : lowest,
+    null,
+  ), [rowsForDay]);
+
   const callNext = async () => {
     if (isMutating || queueActionInFlight.current || !can('reception', 'update')) return;
     if (date !== getTodayInVietnam()) {
@@ -610,6 +616,7 @@ export function AdminPage({
           isMutating={isMutating || !isToday || !can('reception', 'update')}
           isDataLoading={isDataLoading}
           counts={counts}
+          nextUp={isToday && nextWaiting ? `số ${nextWaiting.queueNumber} – ${nextWaiting.fullName}` : null}
           totalDayCount={rowsForDay.length}
           pendingAction={pendingQueueAction}
           onCallNext={() => void callNext()}

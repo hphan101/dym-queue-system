@@ -39,6 +39,7 @@ import {
   saveRegistrationEdit,
 } from './registrationEdits';
 import type { RegistrationDetails } from './types';
+import { normalizePhoneNumber } from '../../../../../supabase/functions/_shared/phone';
 import { RegistrationMedicalHistory } from './RegistrationMedicalHistory';
 import {
   calculateAge,
@@ -254,7 +255,7 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
         full_name: form.full_name.trim(),
         gender: form.gender,
         birth_date: form.birth_date.trim() || effectiveRow.birth_date,
-        phone_number: form.phone_number.replace(/[^0-9]/g, ''),
+        phone_number: normalizePhoneNumber(form.phone_number),
         identity_document: form.identity_document.trim().toUpperCase(),
         company_name: form.company_name.trim(),
         province: form.province.trim(),

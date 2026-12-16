@@ -1,5 +1,6 @@
+// Latin-1, Latin Extended-A/B (Ł, Š, ş, ő…) and Latin Extended Additional (Vietnamese tones).
 export function isValidPassportName(name: string): boolean {
-  return /^[A-Za-zÀ-ÖØ-öø-ÿĂăĐđĨĩŨũƠơƯưẠ-ỹ]+(?:[ ,'’-]+[A-Za-zÀ-ÖØ-öø-ÿĂăĐđĨĩŨũƠơƯưẠ-ỹ]+)*$/.test(name.trim().normalize('NFC'));
+  return /^[A-Za-zÀ-ÖØ-öø-ɏḀ-ỿ]+(?:[ ,'’-]+[A-Za-zÀ-ÖØ-öø-ɏḀ-ỿ]+)*$/.test(name.trim().normalize('NFC'));
 }
 
 export function hasChineseOrJapaneseCharacters(name: string): boolean {

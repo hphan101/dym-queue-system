@@ -35,6 +35,7 @@ function render(lang, step, targetPayment) {
     './CccdQrScanner': { CccdQrScanner: () => null },
     './cccdValidator': {},
     '../../../../../supabase/functions/_shared/passportName': load('../../../../supabase/functions/_shared/passportName.ts'),
+    '../../../../../supabase/functions/_shared/phone': load('../../../../supabase/functions/_shared/phone.ts'),
     './locationService': {},
     '../flow/registrationDraft': { readRegistrationDraft: () => (step ? { currentStep: step } : null) },
   });

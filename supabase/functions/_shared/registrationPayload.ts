@@ -1,7 +1,8 @@
 import { isRecord, isSafeText } from "./http.ts";
 import { isValidPassportName, usesPassport } from "./passportName.ts";
+import { normalizePhoneNumber, PHONE_PATTERN } from "./phone.ts";
 
-export const PHONE_PATTERN = /^0(3|5|7|8|9)[0-9]{8}$/;
+export { PHONE_PATTERN };
 export const EMAIL_PATTERN = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
 const IDENTITY_PATTERN = /^([0-9]{12}|[A-Z][A-Z0-9]{6,12})$/;
 const BRANCHES = new Set(["q1", "q7", "hn"]);
@@ -135,7 +136,7 @@ export function parsePayload(value: unknown, invalidFields: string[] = []): Regi
   const branch = stringField(value, "branch");
   const fullName = stringField(value, "fullName");
   const phoneNumber = stringField(value, "phoneNumber", true);
-  const cleanPhone = (phoneNumber ?? "").replace(/[^0-9]/g, "");
+  const cleanPhone = normalizePhoneNumber(phoneNumber ?? "");
   const email = stringField(value, "email", true);
   const birthDate = stringField(value, "birthDate");
   const gender = stringField(value, "gender");

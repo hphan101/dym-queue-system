@@ -37,6 +37,7 @@ import {
   requiresCompanyName,
   isWorkPermitCheckup,
 } from '../tt25Constants';
+import { normalizePhoneNumber } from '../../../../../supabase/functions/_shared/phone';
 import { readRegistrationDraft, storeRegistrationDraft } from '../flow/registrationDraft';
 import { SearchableSelect } from './SearchableSelect';
 import { BirthDateInput } from './BirthDateInput';
@@ -351,7 +352,7 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
       );
     }
 
-    const cleanPhone = phoneNumber.replace(/[^0-9]/g, '');
+    const cleanPhone = normalizePhoneNumber(phoneNumber);
     if (phoneRequired && !phoneNumber.trim()) {
       newErrors.phoneNumber = text('Vui lòng nhập số điện thoại', 'Please enter your phone number', '電話番号を入力してください。');
     } else if (phoneNumber.trim() && !(previewMode ? /^0{8}\d{2}$/ : /^0[35789]\d{8}$/).test(cleanPhone)) {
@@ -451,7 +452,7 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
       occupation: occupation.trim() || 'Tự do',
       workplace: companyName,
       workplaceWard: formattedWorkplaceLocation,
-      phoneNumber: phoneNumber.replace(/[^0-9]/g, ''),
+      phoneNumber: normalizePhoneNumber(phoneNumber),
       email: email.trim() || undefined,
       checkupReason: checkupReason || 'Khám sức khỏe tổng quát',
       medicalHistory,

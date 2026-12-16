@@ -34,6 +34,7 @@ function registrationServerMocks(client, Deno) {
   return {
     '../_shared/supabase.ts': supabase,
     '../_shared/registrationFailureResponse.ts': reporter,
+    '../_shared/phone.ts': load('supabase/functions/_shared/phone.ts'),
   };
 }
 
@@ -349,6 +350,7 @@ test('register endpoint has no QR bypass and delegates issuance to the atomic se
     '../_shared/http.ts': http,
     '../_shared/registrationPayload.ts': load('supabase/functions/_shared/registrationPayload.ts', {
       './http.ts': http, './passportName.ts': load('supabase/functions/_shared/passportName.ts'),
+      './phone.ts': load('supabase/functions/_shared/phone.ts'),
     }),
     ...registrationServerMocks(client, Deno),
     '../_shared/registrationAccess.ts': cryptoHelpers,

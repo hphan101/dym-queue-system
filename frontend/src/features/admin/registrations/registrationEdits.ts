@@ -1,4 +1,5 @@
 import { supabase } from '../../../lib/supabaseClient';
+import { normalizePhoneNumber } from '../../../../../supabase/functions/_shared/phone';
 import type { TT25StoredExtras } from './types';
 import type { TT25MedicalHistory } from '../../registration/tt25Types';
 
@@ -32,7 +33,7 @@ export async function saveRegistrationEdit(
     p_full_name: fields.full_name.trim(),
     p_birth_date: fields.birth_date.trim(),
     p_gender: fields.gender,
-    p_phone_number: fields.phone_number.replace(/[^0-9]/g, ''),
+    p_phone_number: normalizePhoneNumber(fields.phone_number),
     p_identity_document: fields.identity_document.trim().toUpperCase(),
     p_company_name: fields.company_name.trim(),
     p_province: fields.province.trim(),

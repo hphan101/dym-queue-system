@@ -54,7 +54,9 @@ function formatDigits(val: string): string {
   return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
 }
 
-const DEFAULT_BIRTH_DATE = '1990-01-01';
+// Where the calendar opens when the field is empty. It is never saved by itself: picking this
+// exact day fires no change, so it sits mid-month, away from the common 01/01 "unknown" birthday.
+const PICKER_START_DATE = '1990-06-15';
 
 export const BirthDateInput: React.FC<BirthDateInputProps> = ({
   id,
@@ -113,11 +115,6 @@ export const BirthDateInput: React.FC<BirthDateInputProps> = ({
     } catch {
       // Browser handles native open if showPicker was already triggered
     }
-    if (!value) {
-      onChange(DEFAULT_BIRTH_DATE);
-      setDisplayValue(isoToDisplay(DEFAULT_BIRTH_DATE));
-      if (onErrorClear) onErrorClear();
-    }
   };
 
   const maxDate = new Date().toISOString().split('T')[0];
@@ -150,7 +147,7 @@ export const BirthDateInput: React.FC<BirthDateInputProps> = ({
           tabIndex={-1}
           aria-label={calendarLabel}
           title={calendarLabel}
-          value={value || DEFAULT_BIRTH_DATE}
+          value={value || PICKER_START_DATE}
           max={maxDate}
           min="1900-01-01"
           onChange={handlePickerChange}
