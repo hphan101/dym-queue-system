@@ -56,7 +56,8 @@ export interface StaffScope {
 // A non-admin staff manager may only create or manage accounts no more powerful than itself,
 // otherwise it could grant itself admin or take over a stronger account via password reset.
 export function isWithinStaffScope(actor: StaffScope, target: StaffScope): boolean {
-  if (actor.role === 'admin') return true;
+  // An admin with its own permission table is restricted by it, like any other staff manager.
+  if (actor.role === 'admin' && actor.permissions == null) return true;
   if (target.role === 'admin') return false;
   if (target.canEditRosterHistory && !actor.canEditRosterHistory) return false;
   const granted = target.permissions ?? getDefaultPermissions(target.role);

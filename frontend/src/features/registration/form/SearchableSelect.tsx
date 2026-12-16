@@ -142,7 +142,9 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
             <div className="px-4 py-3 text-xs text-slate-500 text-center">
               {lang === 'ja'
                 ? (searchTerm ? '該当する項目がありません' : '選択肢がありません')
-                : (searchTerm ? 'Không tìm thấy kết quả' : 'Không có dữ liệu')}
+                : lang === 'en'
+                  ? (searchTerm ? 'No matching results' : 'No options')
+                  : (searchTerm ? 'Không tìm thấy kết quả' : 'Không có dữ liệu')}
             </div>
           )}
         </div>

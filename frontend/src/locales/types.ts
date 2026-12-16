@@ -1,9 +1,8 @@
 export type SupportedLanguage = 'vi' | 'en' | 'ja';
 
 export interface TranslationDictionary {
-  // Form titles and subtitles
+  // Form titles
   title: string;
-  subtitle: string;
 
   // Summary field labels
   fullName: string;

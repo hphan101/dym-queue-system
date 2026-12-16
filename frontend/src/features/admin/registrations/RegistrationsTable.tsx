@@ -29,6 +29,7 @@ export interface RegistrationsTableProps {
   onRefreshNote: (id: string) => Promise<string>;
   lockedNoteIds?: ReadonlySet<string>;
   onNoteLocksChanged?: () => void;
+  onNoteEditingChange?: (id: string, editing: boolean) => void;
   isActiveTab?: boolean;
 }
 
@@ -40,6 +41,7 @@ interface RowActions {
   noteSaved: (id: string, note: string) => void;
   refreshNote: (id: string) => Promise<string>;
   noteLocksChanged: () => void;
+  noteEditingChange: (id: string, editing: boolean) => void;
 }
 
 // Memoized so ticking one checkbox re-renders one row instead of the whole day's table.
@@ -133,6 +135,7 @@ const RegistrationTableRow = memo(function RegistrationTableRow({
           locked={locked}
           active={active}
           onLocksChanged={actions.noteLocksChanged}
+          onEditingChange={actions.noteEditingChange}
           onSaved={(note) => actions.noteSaved(row.id, note)}
           onRefreshNote={() => actions.refreshNote(row.id)}
         />
@@ -258,6 +261,7 @@ export const RegistrationsTable: FC<RegistrationsTableProps> = ({
   onRefreshNote,
   lockedNoteIds,
   onNoteLocksChanged,
+  onNoteEditingChange,
   isActiveTab,
 }) => {
   const { getStatus } = usePrintStatus();
@@ -268,9 +272,9 @@ export const RegistrationsTable: FC<RegistrationsTableProps> = ({
   const someChecked = isSelectable && rows.some((r) => checkedIds!.has(r.id));
 
   // The page passes new callbacks on every render; rows read the latest ones through this ref.
-  const latest = useRef({ rows, checkedIds, onSelectRow, onPrintRow, onPrintConsentRow, onToggleChecked, onNoteSaved, onRefreshNote, onNoteLocksChanged });
+  const latest = useRef({ rows, checkedIds, onSelectRow, onPrintRow, onPrintConsentRow, onToggleChecked, onNoteSaved, onRefreshNote, onNoteLocksChanged, onNoteEditingChange });
   useEffect(() => {
-    latest.current = { rows, checkedIds, onSelectRow, onPrintRow, onPrintConsentRow, onToggleChecked, onNoteSaved, onRefreshNote, onNoteLocksChanged };
+    latest.current = { rows, checkedIds, onSelectRow, onPrintRow, onPrintConsentRow, onToggleChecked, onNoteSaved, onRefreshNote, onNoteLocksChanged, onNoteEditingChange };
   });
   const actions = useMemo<RowActions>(() => ({
     select: (row) => latest.current.onSelectRow(row),
@@ -294,6 +298,7 @@ export const RegistrationsTable: FC<RegistrationsTableProps> = ({
     noteSaved: (id, note) => latest.current.onNoteSaved(id, note),
     refreshNote: (id) => latest.current.onRefreshNote(id),
     noteLocksChanged: () => latest.current.onNoteLocksChanged?.(),
+    noteEditingChange: (id, editing) => latest.current.onNoteEditingChange?.(id, editing),
   }), []);
 
   return (

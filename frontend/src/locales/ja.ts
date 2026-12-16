@@ -2,7 +2,6 @@ import type { TranslationDictionary } from './types';
 
 export const ja: TranslationDictionary = {
   title: '健康診断の受付',
-  subtitle: '必要事項を入力すると、受付番号が発行されます。',
   fullName: '氏名',
   phoneNumber: '電話番号',
   birthDate: '生年月日',

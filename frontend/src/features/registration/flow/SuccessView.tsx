@@ -8,8 +8,19 @@ import type { CustomerEditSession, EditableRegistrationDetails } from './custome
 import { CurrentQueueStatus } from './CurrentQueueStatus';
 import type { RegistrationReceipt } from './registrationReceipt';
 
-const TT25PrintModal = React.lazy(() => import('../printing/TT25PrintModal'));
-const ConsentPrintModal = React.lazy(() => import('../printing/ConsentPrintModal'));
+const RETRY_LABEL: Record<SupportedLanguage, string> = { vi: 'Thử lại', en: 'Try again', ja: '再試行' };
+
+// A failed chunk download (bad network, or a deploy swapped the files) calls onFail instead of crashing the page.
+function lazyPreviewModals(onFail: () => void) {
+  const failed = () => {
+    onFail();
+    return { default: () => null };
+  };
+  return {
+    TT25PrintModal: React.lazy(() => import('../printing/TT25PrintModal').catch(failed)),
+    ConsentPrintModal: React.lazy(() => import('../printing/ConsentPrintModal').catch(failed)),
+  };
+}
 
 const REGISTRATION_COOLDOWN_MS = 10 * 60 * 1000;
 
@@ -29,6 +40,13 @@ export const SuccessView: React.FC<SuccessViewProps> = ({ queueNumber, data, onR
   const [cooldownRemaining, setCooldownRemaining] = useState(0);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [isConsentModalOpen, setIsConsentModalOpen] = useState(false);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const failPreview = () => {
+    setPreviewFailed(true);
+    setIsPrintModalOpen(false);
+    setIsConsentModalOpen(false);
+  };
+  const [{ TT25PrintModal, ConsentPrintModal }, setPreviewModals] = useState(() => lazyPreviewModals(failPreview));
 
   const handleClosePrintModal = React.useCallback(() => {
     setIsPrintModalOpen(false);
@@ -203,6 +221,15 @@ export const SuccessView: React.FC<SuccessViewProps> = ({ queueNumber, data, onR
           {cooldownRemaining > 0 ? `${t.btnNewTurn} (${formatCooldownTime(cooldownRemaining)})` : t.btnNewTurn}
         </button>
       </div>
+
+      {previewFailed && (
+        <div className="mt-4 flex flex-col items-center gap-2 text-center text-xs text-red-600" role="status">
+          <p>{t.networkError}</p>
+          <button type="button" className="font-semibold text-dym-blue-600 underline" onClick={() => { setPreviewFailed(false); setPreviewModals(lazyPreviewModals(failPreview)); }}>
+            {RETRY_LABEL[lang]}
+          </button>
+        </div>
+      )}
 
       {/* Mount the modals only when opened: rendering them starts loading the ~1 MB PDF bundle. */}
       {data && (isPrintModalOpen || isConsentModalOpen) && (

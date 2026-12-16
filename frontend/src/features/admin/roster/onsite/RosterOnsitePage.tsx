@@ -14,6 +14,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { Eye, EyeOff, GripVertical, ArrowDownAZ, ChevronLeft, ChevronRight } from 'lucide-react';
 import { PermissionButton as Button } from '@/features/admin/shared/PermissionButton';
+import { useStaffPermissions } from '@/features/admin/shared/useStaffPermissions';
 import { DatePicker } from '@/components/ui/date-picker';
 import {
   Dialog,
@@ -107,6 +108,10 @@ export function RosterOnsitePage({
 }: {
   authorizedIsAdmin?: boolean;
 }) {
+  const { can } = useStaffPermissions();
+  const canUpdateOnsite = can('onsite', 'update');
+  // Removing a position deletes its assignments and rewrites the position list, so it needs both rights.
+  const canRemovePosition = canUpdateOnsite && can('onsite', 'delete');
   const {
     canEditHistory,
     rosterToday,
@@ -1854,6 +1859,7 @@ export function RosterOnsitePage({
                                             >
                                               <button
                                                 type="button"
+                                                disabled={!canUpdateOnsite}
                                                 onClick={() => {
                                                   setOpenPositionMenuKey(null);
                                                   setRenamingPosition(
@@ -1863,7 +1869,7 @@ export function RosterOnsitePage({
                                                     positionName,
                                                   );
                                                 }}
-                                                className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-[13px] font-medium text-foreground transition-colors hover:bg-muted"
+                                                className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-[13px] font-medium text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
                                               >
                                                 <PencilSquareIcon
                                                   className="size-4 text-muted-foreground"
@@ -1873,12 +1879,13 @@ export function RosterOnsitePage({
                                               </button>
                                               <button
                                                 type="button"
+                                                disabled={!canRemovePosition}
                                                 onClick={() =>
                                                   requestRemovePosition(
                                                     positionName,
                                                   )
                                                 }
-                                                className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-[13px] font-medium text-destructive transition-colors hover:bg-destructive/10"
+                                                className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-[13px] font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:pointer-events-none disabled:opacity-50"
                                               >
                                                 <TrashIcon
                                                   className="size-4"

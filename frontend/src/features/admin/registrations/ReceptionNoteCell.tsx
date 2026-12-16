@@ -15,11 +15,12 @@ interface ReceptionNoteCellProps {
   locked?: boolean;
   active?: boolean;
   onLocksChanged?: () => void;
+  onEditingChange?: (id: string, editing: boolean) => void;
   onSaved: (note: string) => void;
   onRefreshNote: () => Promise<string>;
 }
 
-export function ReceptionNoteCell({ id, name, value, locked, active = true, onLocksChanged, onSaved, onRefreshNote }: ReceptionNoteCellProps) {
+export function ReceptionNoteCell({ id, name, value, locked, active = true, onLocksChanged, onEditingChange, onSaved, onRefreshNote }: ReceptionNoteCellProps) {
   const { can } = useStaffPermissions();
   const canEdit = can('registrations', 'update');
   const [editing, setEditing] = useState(false);
@@ -47,6 +48,13 @@ export function ReceptionNoteCell({ id, name, value, locked, active = true, onLo
       if (lockToken.current && !pending.current) releaseLock(lockToken.current);
     };
   }, [releaseLock]);
+
+  // Lets the page keep this row on screen while its note is open, even if it stops matching the filters.
+  useEffect(() => {
+    if (!editing) return;
+    onEditingChange?.(id, true);
+    return () => onEditingChange?.(id, false);
+  }, [editing, id, onEditingChange]);
 
   useEffect(() => {
     const token = lockToken.current;

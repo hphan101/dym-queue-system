@@ -234,8 +234,8 @@ export function RegistrationFlowPage() {
       setError(
         err instanceof DOMException && err.name === 'AbortError'
           ? translations[lang].requestTimeout
-          : lang === 'ja' && err instanceof TypeError
-            ? translations.ja.networkError
+          : err instanceof TypeError
+            ? translations[lang].networkError
             : err instanceof Error
             ? err.message
             : translations[lang].networkError,

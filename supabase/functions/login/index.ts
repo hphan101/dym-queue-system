@@ -18,6 +18,8 @@ const RATE_WINDOW_MS = 10 * 60 * 1_000;
 const RATE_WINDOW_SECONDS = 600;
 const RATE_MAX_ATTEMPTS = 20;
 const RATE_MAX_IP_ATTEMPTS = 60;
+// Across all IPs, so rotating addresses cannot keep guessing one account's password.
+const RATE_MAX_ACCOUNT_ATTEMPTS = 30;
 const attempts = new Map<string, { count: number; expiresAt: number }>();
 
 function cleanupExpiredAttempts(now: number) {
@@ -34,6 +36,7 @@ function getRequestRateKeys(request: Request, loginName: string) {
   return {
     ipKey: `ip:${clientIp}`,
     accountKey: `${clientIp}:${loginName}`,
+    globalAccountKey: `account:${loginName}`,
   };
 }
 
@@ -139,7 +142,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
     return jsonResponse({ success: false, code: "INVALID_CREDENTIALS" }, 401, origin);
   }
 
-  const { ipKey, accountKey } = getRequestRateKeys(request, loginName);
+  const { ipKey, accountKey, globalAccountKey } = getRequestRateKeys(request, loginName);
   if (
     !mayAttemptInMemory(ipKey, RATE_MAX_IP_ATTEMPTS) ||
     !mayAttemptInMemory(accountKey, RATE_MAX_ATTEMPTS)
@@ -157,11 +160,12 @@ Deno.serve(async (request: Request): Promise<Response> => {
 
   try {
     const adminClient = createAdminClient(supabaseUrl, secretKey);
-    const [allowedIpPersistent, allowedAccountPersistent] = await Promise.all([
+    const allowed = await Promise.all([
       checkPersistentLoginRateLimit(adminClient, ipKey, RATE_MAX_IP_ATTEMPTS),
       checkPersistentLoginRateLimit(adminClient, accountKey, RATE_MAX_ATTEMPTS),
+      checkPersistentLoginRateLimit(adminClient, globalAccountKey, RATE_MAX_ACCOUNT_ATTEMPTS),
     ]);
-    if (!allowedIpPersistent || !allowedAccountPersistent) {
+    if (allowed.includes(false)) {
       return jsonResponse(
         { success: false, code: "OVER_REQUEST_RATE_LIMIT" },
         429,

@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -140,8 +141,11 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [errorBanner, bannerTick]);
 
+  // Only the newest load may write state, so a slow answer for an earlier month cannot overwrite the current one.
+  const loadSeq = useRef(0);
   const reloadAll = useCallback(
     async (showSpinner = true) => {
+      const seq = ++loadSeq.current;
       if (showSpinner) setIsLoading(true);
       setErrorBanner(null);
       try {
@@ -152,6 +156,7 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
             fetchRosterBundleForMonth(selectedMonth),
             fetchRosterHistoryPermission(),
           ]);
+        if (seq !== loadSeq.current) return;
         setCanEditHistory(historyPermission);
         setRosterToday(getTodayInVietnam());
         setPersonnelList(personnelData);
@@ -160,13 +165,14 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
         setSchedules(monthBundle.schedules);
         setAssignments(monthBundle.assignments);
       } catch (err) {
+        if (seq !== loadSeq.current) return;
         setErrorBanner(
           err instanceof Error
             ? err.message
             : 'Không thể tải dữ liệu điều phối.',
         );
       } finally {
-        setIsLoading(false);
+        if (seq === loadSeq.current) setIsLoading(false);
       }
     },
     [selectedMonth],
@@ -232,8 +238,6 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
   const removeRoom = useCallback(
     async (room: ClinicRoom, effectiveDate?: string) => {
       const targetDate = effectiveDate || selectedDate;
-      const previousRooms = roomsList;
-      const previousAssignments = assignments;
       setErrorBanner(null);
 
       // Soft-deactivate from targetDate onward so past months retain the room
@@ -271,12 +275,12 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
           prev.map((r) => (r.id === room.id ? updated : r)),
         );
       } catch (err) {
-        setRoomsList(previousRooms);
-        setAssignments(previousAssignments);
+        // Reload rather than restore a snapshot, which would also undo other edits saved meanwhile.
+        void reloadAll(false);
         throw err;
       }
     },
-    [assignments, roomsList, schedules, selectedDate],
+    [reloadAll, schedules, selectedDate],
   );
 
   const addDailyRoom = useCallback(
@@ -311,8 +315,6 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
 
   const deleteDailyRoom = useCallback(
     async (overrideId: string) => {
-      const previousOverrides = dailyRoomOverrides;
-      const previousAssignments = assignments;
       setErrorBanner(null);
       setDailyRoomOverrides((prev) => prev.filter((o) => o.id !== overrideId));
       setAssignments((prev) =>
@@ -321,18 +323,16 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
       try {
         await removeTemporaryDailyRoom(overrideId);
       } catch (err) {
-        setDailyRoomOverrides(previousOverrides);
-        setAssignments(previousAssignments);
+        // Reload rather than restore a snapshot, which would also undo other edits saved meanwhile.
+        void reloadAll(false);
         throw err;
       }
     },
-    [assignments, dailyRoomOverrides],
+    [reloadAll],
   );
 
   const hideRoomForDate = useCallback(
     async (branch: 'q1' | 'q7', date: string, roomId: string) => {
-      const previousOverrides = dailyRoomOverrides;
-      const previousAssignments = assignments;
       setErrorBanner(null);
 
       const targetSchedule = schedules.find(
@@ -375,32 +375,31 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
         );
         return created;
       } catch (err) {
-        setDailyRoomOverrides(previousOverrides);
-        setAssignments(previousAssignments);
+        // Reload rather than restore a snapshot, which would also undo other edits saved meanwhile.
+        void reloadAll(false);
         throw err;
       }
     },
-    [assignments, dailyRoomOverrides, schedules],
+    [reloadAll, schedules],
   );
 
   const restoreHiddenRoomForDate = useCallback(
     async (overrideId: string) => {
-      const previousOverrides = dailyRoomOverrides;
       setErrorBanner(null);
       setDailyRoomOverrides((prev) => prev.filter((o) => o.id !== overrideId));
       try {
         await unhideCatalogRoomForDate(overrideId);
       } catch (err) {
-        setDailyRoomOverrides(previousOverrides);
+        // Reload rather than restore a snapshot, which would also undo other edits saved meanwhile.
+        void reloadAll(false);
         throw err;
       }
     },
-    [dailyRoomOverrides],
+    [reloadAll],
   );
 
   const restoreAllHiddenRoomsForDate = useCallback(
     async (branch: 'q1' | 'q7', date: string) => {
-      const previousOverrides = dailyRoomOverrides;
       setErrorBanner(null);
       setDailyRoomOverrides((prev) =>
         prev.filter(
@@ -415,11 +414,12 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
       try {
         await unhideAllCatalogRoomsForDate(branch, date);
       } catch (err) {
-        setDailyRoomOverrides(previousOverrides);
+        // Reload rather than restore a snapshot, which would also undo other edits saved meanwhile.
+        void reloadAll(false);
         throw err;
       }
     },
-    [dailyRoomOverrides],
+    [reloadAll],
   );
 
   const upsertInsiteAssignment = useCallback(
@@ -556,8 +556,6 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
 
   const removeCampaign = useCallback(
     async (campaign: RosterSchedule) => {
-      const previousSchedules = schedules;
-      const previousAssignments = assignments;
       setErrorBanner(null);
       setSchedules((prev) => prev.filter((s) => s.id !== campaign.id));
       setAssignments((prev) =>
@@ -566,12 +564,12 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
       try {
         await deleteRosterSchedule(campaign.id);
       } catch (err) {
-        setSchedules(previousSchedules);
-        setAssignments(previousAssignments);
+        // Reload rather than restore a snapshot, which would also undo other edits saved meanwhile.
+        void reloadAll(false);
         throw err;
       }
     },
-    [assignments, schedules],
+    [reloadAll],
   );
 
   const updateCampaignPositions = useCallback(
@@ -629,11 +627,15 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
           ),
         );
         return updated;
+      } catch (err) {
+        // One of the two writes may have landed; show what the database now holds.
+        void reloadAll(false);
+        throw err;
       } finally {
         setIsMutating(false);
       }
     },
-    [],
+    [reloadAll],
   );
 
   const removePositionFromCampaign = useCallback(
@@ -642,8 +644,6 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
       positionName: string,
       currentPositionList: string[],
     ) => {
-      const previousSchedules = schedules;
-      const previousAssignments = assignments;
       const trimmed = positionName.trim();
       setErrorBanner(null);
       setSchedules((prev) =>
@@ -678,12 +678,12 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
         );
         return updated;
       } catch (err) {
-        setSchedules(previousSchedules);
-        setAssignments(previousAssignments);
+        // Reload rather than restore a snapshot, which would also undo other edits saved meanwhile.
+        void reloadAll(false);
         throw err;
       }
     },
-    [assignments, schedules],
+    [reloadAll],
   );
 
   const updateCampaignAllowance = useCallback(
@@ -770,17 +770,17 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
 
   const removeAssignment = useCallback(
     async (assignmentId: string) => {
-      const previousAssignments = assignments;
       setErrorBanner(null);
       setAssignments((prev) => prev.filter((a) => a.id !== assignmentId));
       try {
         await deleteRosterAssignment(assignmentId);
       } catch (err) {
-        setAssignments(previousAssignments);
+        // Reload rather than restore a snapshot, which would also undo other edits saved meanwhile.
+        void reloadAll(false);
         throw err;
       }
     },
-    [assignments],
+    [reloadAll],
   );
 
   const upsertPersonnel = useCallback(async (input: MedicalPersonnelInput) => {
@@ -808,7 +808,6 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
 
   const togglePersonnelActive = useCallback(
     async (person: MedicalPersonnel, nextActive: boolean) => {
-      const previousPersonnel = personnelList;
       setErrorBanner(null);
       setPersonnelList((prev) =>
         prev.map((p) =>
@@ -830,11 +829,12 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
         );
         return merged;
       } catch (err) {
-        setPersonnelList(previousPersonnel);
+        // Reload rather than restore a snapshot, which would also undo other edits saved meanwhile.
+        void reloadAll(false);
         throw err;
       }
     },
-    [personnelList],
+    [reloadAll],
   );
 
   const bulkUpsertPersonnel = useCallback(
@@ -881,11 +881,12 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
         }
         return res;
       } catch (err) {
-        setPersonnelList(previousPersonnel);
+        // Reload rather than restore a snapshot, which would also undo other edits saved meanwhile.
+        void reloadAll(false);
         throw err;
       }
     },
-    [assignments, personnelList],
+    [assignments, personnelList, reloadAll],
   );
 
   const value = useMemo<RosterContextValue>(

@@ -288,7 +288,7 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
   return (
     <div
       className="dym-clinical-drawer-backdrop"
-      onClick={onClose}
+      onClick={isEditing || isEditingHistory ? undefined : onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="drawer-patient-name"

@@ -3,7 +3,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldError, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import React, { useState, useEffect, useId, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useId, useRef } from 'react';
 import {
   Activity,
   Check,
@@ -192,6 +192,7 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
   const [occupations, setOccupations] = useState<string[]>([]);
   const [locationsLoaded, setLocationsLoaded] = useState(false);
   const [isLocationLoading, setIsLocationLoading] = useState(false);
+  const [locationError, setLocationError] = useState(false);
 
   // Step 1 Validation errors
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -210,41 +211,45 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
     input?.scrollIntoView({ block: 'center' });
   }, [currentStep, errors]);
 
-  useEffect(() => {
-    let isMounted = true;
+  // Loads the lists once, and again from the retry button after a failure on a weak connection.
+  const loadLocations = useCallback((provinceName: string | undefined, workplaceName: string | undefined, isCurrent: () => boolean) => {
+    setLocationError(false);
     setIsLocationLoading(true);
+    const failed = () => { if (isCurrent()) setLocationError(true); };
     loadProvinces()
       .then((data) => {
-        if (!isMounted) return;
+        if (!isCurrent()) return;
         setProvinces(data);
         setLocationsLoaded(true);
         const restoreWards = (name: string | undefined, setList: (wards: Ward[]) => void) => {
           const found = name && data.find((p) => p.name === name || p.name_with_type === name);
-          if (found) loadWardsForProvince(found.code).then((list) => { if (isMounted) setList(list); }).catch(() => {});
+          if (found) loadWardsForProvince(found.code).then((list) => { if (isCurrent()) setList(list); }, failed);
         };
-        restoreWards(draft?.province, setWards);
-        restoreWards(draft?.workplaceProvince, setWorkplaceWards);
-      })
-      .catch(() => {
-        // Location loading will remain retryable
-      })
+        restoreWards(provinceName, setWards);
+        restoreWards(workplaceName, setWorkplaceWards);
+      }, failed)
       .finally(() => {
-        if (isMounted) setIsLocationLoading(false);
+        if (isCurrent()) setIsLocationLoading(false);
       });
+    loadOccupations().then((data) => { if (isCurrent()) setOccupations(data); }, failed);
+  }, []);
 
-    loadOccupations()
-      .then((data) => {
-        if (!isMounted) return;
-        setOccupations(data);
-      })
-      .catch(() => {
-        // Occupation loading will remain retryable
-      });
-
+  useEffect(() => {
+    let isMounted = true;
+    loadLocations(draft?.province, draft?.workplaceProvince, () => isMounted);
     return () => {
       isMounted = false;
     };
-  }, [draft]);
+  }, [draft, loadLocations]);
+
+  const locationRetry = locationError && (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-red-600" role="status">
+      <span>{text('Chưa tải được danh sách địa chỉ.', 'Could not load the address list.', '住所の一覧を読み込めませんでした。')}</span>
+      <button type="button" className="font-semibold text-dym-blue-600 underline" onClick={() => loadLocations(province, workplaceProvince, () => true)}>
+        {text('Tải lại', 'Reload', '再読み込み')}
+      </button>
+    </div>
+  );
 
   const handleProvinceChange = (nextProvince: string) => {
     setProvince(nextProvince);
@@ -254,7 +259,7 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
     if (found?.code) {
       loadWardsForProvince(found.code)
         .then((data) => setWards(data))
-        .catch(() => setWards([]));
+        .catch(() => { setWards([]); setLocationError(true); });
     }
   };
 
@@ -266,7 +271,7 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
     if (found?.code) {
       loadWardsForProvince(found.code)
         .then((data) => setWorkplaceWards(data))
-        .catch(() => setWorkplaceWards([]));
+        .catch(() => { setWorkplaceWards([]); setLocationError(true); });
     }
   };
 
@@ -894,6 +899,7 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
                 {errors.ward && <p className="text-xs text-red-500 mt-0.5">{errors.ward}</p>}
               </div>
             </div>
+            {locationRetry}
 
             <div>
               <input
@@ -988,6 +994,7 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
                   disabled={!workplaceProvince || workplaceWards.length === 0}
                 />
               </div>
+              {locationRetry}
             </div>
           </div>
 
@@ -1009,7 +1016,7 @@ export const TT25RegistrationForm: React.FC<TT25RegistrationFormProps> = ({
                 setPhoneNumber(e.target.value);
                 if (errors.phoneNumber) setErrors((prev) => ({ ...prev, phoneNumber: '' }));
               }}
-              maxLength={10}
+              maxLength={16}
               placeholder={previewMode ? '0000000001' : '0912345678'}
               className={`w-full px-3 py-2 bg-white border rounded text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-ring/30 transition-[border-color,box-shadow] duration-150 ${
                 errors.phoneNumber ? 'border-red-400 bg-red-50/30' : 'border-slate-200'

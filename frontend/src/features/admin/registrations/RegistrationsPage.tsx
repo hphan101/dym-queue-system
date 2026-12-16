@@ -221,10 +221,18 @@ export function RegistrationsPage({
     });
   }, []);
 
+  const [editingNoteIds, setEditingNoteIds] = useState<ReadonlySet<string>>(() => new Set());
+  const handleNoteEditingChange = useCallback((id: string, editing: boolean) => {
+    setEditingNoteIds((prev) => {
+      if (prev.has(id) === editing) return prev;
+      const next = new Set(prev);
+      if (editing) next.add(id); else next.delete(id);
+      return next;
+    });
+  }, []);
+
   const handleBulkPrint = async (mode: BulkPrintMode) => {
-    const targets = rows
-      .filter((row) => checkedIds.has(row.id))
-      .sort((a, b) => a.queue_number - b.queue_number);
+    const targets = [...checkedRows].sort((a, b) => a.queue_number - b.queue_number);
     if (targets.length === 0 || bulkProgress) return;
 
     // Open the tab synchronously so the popup blocker allows it after the async work.
@@ -534,10 +542,14 @@ export function RegistrationsPage({
     ),
     [rows],
   );
-  const filteredRows = useMemo(
-    () => filterRows(newestFirstRows, deferredQuery),
-    [deferredQuery, filterRows, newestFirstRows],
-  );
+  const filteredRows = useMemo(() => {
+    const matches = filterRows(newestFirstRows, deferredQuery);
+    if (editingNoteIds.size === 0) return matches;
+    const visible = new Set(matches);
+    return newestFirstRows.filter((row) => visible.has(row) || editingNoteIds.has(row.id));
+  }, [deferredQuery, editingNoteIds, filterRows, newestFirstRows]);
+  // Only rows the filters show are printed, so a selection hidden by a filter change is never printed by surprise.
+  const checkedRows = useMemo(() => filteredRows.filter((row) => checkedIds.has(row.id)), [checkedIds, filteredRows]);
   const showBulkToolbar = !isLoading && filteredRows.length > 0;
 
   useLayoutEffect(() => {
@@ -569,6 +581,7 @@ export function RegistrationsPage({
         rows={filteredRows}
         lockedNoteIds={lockedNoteIds}
         onNoteLocksChanged={refreshNoteLocks}
+        onNoteEditingChange={handleNoteEditingChange}
         isActiveTab={isActiveTab}
         onNoteSaved={(id, note) => {
           queryClient.setQueryData<RegistrationDetails[]>(['registrationDetails', branch, date],
@@ -589,7 +602,7 @@ export function RegistrationsPage({
         onPrintConsentRow={setConsentModalRow}
       />
     ),
-    [branch, checkedIds, date, deferredQuery, filteredRows, isActiveTab, lockedNoteIds, queryClient, refetchRegistrations, refreshNoteLocks, toggleChecked],
+    [branch, checkedIds, date, deferredQuery, filteredRows, handleNoteEditingChange, isActiveTab, lockedNoteIds, queryClient, refetchRegistrations, refreshNoteLocks, toggleChecked],
   );
 
   const exportAnchor = exportDate || date;
@@ -1167,11 +1180,11 @@ export function RegistrationsPage({
               >
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-medium tabular-nums" aria-live="polite">
-                    {checkedIds.size > 0
-                      ? `Đã chọn ${checkedIds.size} hồ sơ`
+                    {checkedRows.length > 0
+                      ? `Đã chọn ${checkedRows.length} hồ sơ`
                       : 'In hàng loạt'}
                   </span>
-                  {checkedIds.size < filteredRows.length && (
+                  {checkedRows.length < filteredRows.length && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -1192,7 +1205,7 @@ export function RegistrationsPage({
                     </Button>
                   )}
                 </div>
-                {checkedIds.size > 0 && (
+                {checkedRows.length > 0 && (
                   <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Tùy chọn in">
                     {bulkProgress ? (
                       <span

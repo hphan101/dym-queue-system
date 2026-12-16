@@ -2,7 +2,6 @@ import type { TranslationDictionary } from './types';
 
 export const en: TranslationDictionary = {
   title: 'Medical Registration',
-  subtitle: 'Please fill in the information to get your queue number automatically',
   fullName: 'Full Name',
   phoneNumber: 'Phone Number',
   birthDate: 'Date of Birth',

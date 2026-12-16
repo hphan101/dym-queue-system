@@ -650,10 +650,7 @@ async function handleDeleteStaff(
     return jsonResponse({ success: false, code: "STAFF_NOT_FOUND" }, 404, origin);
   }
 
-  await serviceClient.from("queue_calls").delete().eq("called_by", payload.userId);
-  await serviceClient.from("staff_branch_access").delete().eq("user_id", payload.userId);
-  await serviceClient.from("profiles").delete().eq("user_id", payload.userId);
-
+  // The profile and branch access cascade from the auth user; call history keeps the row with no caller.
   const { error: deleteUserError } = await serviceClient.auth.admin.deleteUser(
     payload.userId,
   );

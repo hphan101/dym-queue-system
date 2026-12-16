@@ -74,7 +74,6 @@ export interface CccdValidationParams {
   cccd: string;
   gender: 'Nam' | 'Nữ';
   birthDate?: string; // YYYY-MM-DD
-  isEn?: boolean;
   lang?: SupportedLanguage;
   identityDocumentType?: 'cccd' | 'passport';
   allowPreviewCode?: boolean;
@@ -96,8 +95,7 @@ export function validateVietnamCccd({
   cccd,
   gender,
   birthDate,
-  isEn = false,
-  lang = isEn ? 'en' : 'vi',
+  lang = 'vi',
   identityDocumentType,
   allowPreviewCode = false,
 }: CccdValidationParams): string | null {

@@ -86,9 +86,12 @@ Deno.serve(async (request: Request): Promise<Response> => {
       const { data, error } = await client.rpc("edit_registration_with_session", {
         p_session_hash: await hashRegistrationSession(body.sessionToken),
         p_branch_code: branch,
-        p_changes: isRecord(body.changes) && typeof body.changes.phoneNumber === "string"
-          ? { ...body.changes, phoneNumber: normalizePhoneNumber(body.changes.phoneNumber) }
-          : body.changes ?? null,
+        // Same normalization as a new registration, so an edited name prints like the rest.
+        p_changes: isRecord(body.changes) ? {
+          ...body.changes,
+          ...(typeof body.changes.phoneNumber === "string" && { phoneNumber: normalizePhoneNumber(body.changes.phoneNumber) }),
+          ...(typeof body.changes.fullName === "string" && { fullName: body.changes.fullName.trim().normalize("NFC").toUpperCase() }),
+        } : body.changes ?? null,
       });
       switch (error?.message) {
         case "EDIT_SESSION_INVALID": return jsonResponse({ code: error.message }, 403, origin);

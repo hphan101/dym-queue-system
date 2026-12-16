@@ -2,7 +2,6 @@ import type { TranslationDictionary } from './types';
 
 export const vi: TranslationDictionary = {
   title: 'Đăng Ký Thứ Tự Khám Bệnh',
-  subtitle: 'Vui lòng điền thông tin để nhận số thứ tự tự động',
   fullName: 'Họ và tên',
   phoneNumber: 'Số điện thoại',
   birthDate: 'Ngày sinh',

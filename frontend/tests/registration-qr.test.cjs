@@ -318,13 +318,13 @@ test('customer edits pass only a hashed session and map server validation and lo
   assert.equal((await call({ sessionToken: 'invalid' })).status, 403);
   assert.equal(calls.length, 0);
   assert.equal((await call({ sessionToken, changes: [] })).status, 400);
-  const result = await call({ sessionToken, changes: { fullName: 'Test Name' }, registrationId: 'another-id' });
+  const result = await call({ sessionToken, changes: { fullName: ' nguye\u0302\u0303n van a ' }, registrationId: 'another-id' });
   assert.equal(result.status, 200);
   assert.equal(result.headers.get('cache-control'), 'no-store');
   assert.equal((await result.json()).details.fullName, 'Test Name');
   assert.equal(calls.at(-1).name, 'edit_registration_with_session');
   assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1).args)), {
-    p_session_hash: await cryptoHelpers.hashRegistrationSession(sessionToken), p_branch_code: 'q1', p_changes: { fullName: 'Test Name' },
+    p_session_hash: await cryptoHelpers.hashRegistrationSession(sessionToken), p_branch_code: 'q1', p_changes: { fullName: 'NGUY\u1ec4N VAN A' },
   });
   editError = { message: 'INVALID_DATA', details: 'email' };
   const invalid = await call({ sessionToken });

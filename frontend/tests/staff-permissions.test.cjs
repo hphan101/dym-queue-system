@@ -363,4 +363,7 @@ test('non-admin staff managers cannot create or manage accounts stronger than th
   assert.equal(isWithinStaffScope(manager, { ...peer, canEditRosterHistory: true }), false);
   const admin = { role: 'admin', permissions: null, canEditRosterHistory: false, branchIds: [] };
   assert.equal(isWithinStaffScope(admin, { ...peer, role: 'admin', branchIds: ['q1', 'q7'] }), true);
+  const restrictedAdmin = { ...manager, role: 'admin' };
+  assert.equal(isWithinStaffScope(restrictedAdmin, { ...peer, role: 'admin', permissions: null }), false);
+  assert.equal(isWithinStaffScope(restrictedAdmin, peer), true);
 });

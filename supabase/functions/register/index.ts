@@ -11,7 +11,6 @@ import { countSubmissionFailure } from "../_shared/registrationFailureResponse.t
 import { getInvalidPayloadField, parsePayload, type RegistrationPayload } from "../_shared/registrationPayload.ts";
 
 const MAX_REQUEST_BYTES = 16_384;
-const COOLDOWN_SECONDS = 600;
 const IP_RATE_LIMIT_REQUESTS = 600;
 const IP_RATE_LIMIT_WINDOW_SECONDS = 600;
 
@@ -237,7 +236,6 @@ Deno.serve(async (request: Request): Promise<Response> => {
       p_ward: payload.ward,
       p_address_detail: payload.addressDetail,
       p_fingerprint: fingerprint,
-      p_cooldown_seconds: COOLDOWN_SECONDS,
       p_tt25_data: payload.tt25Extras,
     });
 
@@ -262,19 +260,6 @@ Deno.serve(async (request: Request): Promise<Response> => {
             : `${passport ? "Hộ chiếu" : "CCCD"} này vừa được đăng ký tại chi nhánh này. Vui lòng thử lại sau ${minutes} phút.`,
         }, 429, { "Retry-After": String(retryAfter) });
       }
-      if (errorText.includes("RATE_LIMITED")) {
-        return jsonResponse(
-          {
-            success: false,
-            code: "RATE_LIMITED",
-            error: "Thông tin này vừa được đăng ký. Vui lòng thử lại sau 10 phút.",
-          },
-          429,
-          origin,
-          { "Retry-After": String(COOLDOWN_SECONDS) },
-        );
-      }
-
       if (
         errorText.includes("INVALID_DATA") ||
         errorText.includes("INVALID_BRANCH") ||

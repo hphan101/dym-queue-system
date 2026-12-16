@@ -1220,30 +1220,29 @@ export async function renameCampaignPosition(
     ),
   );
 
-  const [{ data, error }, { error: assignErr }] = await Promise.all([
-    supabase
-      .from('roster_schedules')
-      .update({
-        position_list: nextPositions,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', scheduleId)
-      .select('*')
-      .single(),
-    supabase
-      .from('roster_assignments')
-      .update({ position_label: trimmedNew })
-      .eq('schedule_id', scheduleId)
-      .eq('position_label', trimmedOld),
-  ]);
-
-  if (error) {
-    throw new Error(error.message || 'Không thể đổi tên vị trí đoàn khám.');
-  }
+  // Assignments first, then the list: if the second write fails, repeating the rename finishes it.
+  const { error: assignErr } = await supabase
+    .from('roster_assignments')
+    .update({ position_label: trimmedNew })
+    .eq('schedule_id', scheduleId)
+    .eq('position_label', trimmedOld);
   if (assignErr) {
     throw new Error(
       assignErr.message || 'Không thể cập nhật vị trí cho nhân sự đã gán.',
     );
+  }
+
+  const { data, error } = await supabase
+    .from('roster_schedules')
+    .update({
+      position_list: nextPositions,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', scheduleId)
+    .select('*')
+    .single();
+  if (error) {
+    throw new Error(error.message || 'Không thể đổi tên vị trí đoàn khám.');
   }
 
   return normalizeRosterSchedule(data as RosterSchedule);
