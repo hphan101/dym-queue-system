@@ -51,9 +51,58 @@ body {
   align-items: center;
   gap: var(--space-2);
   color: var(--color-ink-2);
-  font-size: var(--text-sm);
+  font-size: clamp(var(--text-sm), 1.2vw, 1.25rem);
   font-weight: 600;
   white-space: nowrap;
+}
+
+.dym-display-status[data-state="connecting"] > span {
+  background: var(--color-warning);
+}
+
+.dym-display-status[data-state="offline"] {
+  color: var(--color-error);
+}
+
+.dym-display-status[data-state="offline"] > span {
+  background: var(--color-error);
+}
+
+.dym-display-voice-warning {
+  margin: 0;
+  color: var(--color-warning);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Shown after a reload when staff had sound on: browsers need a tap to play audio again. */
+.dym-display-sound-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-4);
+  border: 0;
+  color: var(--color-ink);
+  background: var(--color-paper);
+  background: color-mix(in srgb, var(--color-paper) 88%, transparent);
+  font: inherit;
+  font-size: clamp(1.5rem, 4vw, 3.5rem);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.dym-display-sound-overlay svg {
+  width: clamp(3rem, 8vw, 7rem);
+  height: auto;
+}
+
+.dym-display-sound-overlay:focus-visible {
+  outline: var(--rule-heavy) solid var(--color-focus);
+  outline-offset: calc(-1 * var(--space-4));
 }
 
 .dym-display-status > span {
@@ -149,7 +198,7 @@ body {
 
 .dym-display-label {
   color: var(--color-ink-2);
-  font-size: clamp(var(--text-base), 2vw, var(--text-xl));
+  font-size: clamp(var(--text-base), 3vw, 3rem);
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -194,12 +243,13 @@ body {
 
 .dym-display-footer strong {
   color: var(--color-ink);
+  font-size: clamp(var(--text-base), 2vw, 2rem);
   font-weight: 700;
 }
 
 .dym-display-footer span {
   color: var(--color-muted);
-  font-size: var(--text-sm);
+  font-size: clamp(var(--text-sm), 1.4vw, 1.5rem);
 }
 
 .dym-display-clock {
@@ -208,7 +258,7 @@ body {
 
 .dym-display-clock strong {
   font-family: var(--font-body);
-  font-size: var(--text-xl);
+  font-size: clamp(var(--text-xl), 3vw, 3rem);
   font-variant-numeric: tabular-nums;
 }
 

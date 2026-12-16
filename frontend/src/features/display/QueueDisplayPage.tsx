@@ -13,6 +13,7 @@ import './queue-display.css';
 
 interface QueueDisplayState {
   branch: BranchCode;
+  queueDate: string;
   queueNumber: string;
   calledAt: number;
   revision: number;
@@ -27,6 +28,16 @@ interface DisplayRecord {
 
 const DISPLAY_CHANNEL_NAME = 'dym-queue-display';
 const DISPLAY_VOLUME_STORAGE_KEY = 'dym-display-volume';
+// Browsers need a tap before playing sound, so remember that staff wanted it on.
+const DISPLAY_SOUND_STORAGE_KEY = 'dym-display-sound';
+const BRANCH_MISSING_RETRY_MS = 30_000;
+
+type ConnectionState = 'connecting' | 'live' | 'offline';
+const CONNECTION_LABELS: Record<ConnectionState, string> = {
+  connecting: 'Đang kết nối…',
+  live: 'Màn hình đang hoạt động',
+  offline: 'Mất kết nối, đang thử lại',
+};
 const DEFAULT_DISPLAY_VOLUME = 0.75;
 const ANNOUNCEMENT_DELAY_MS = 480;
 const VIETNAMESE_DIGITS = [
@@ -68,6 +79,23 @@ function getBranchFromUrl(): BranchCode {
   return branch === 'q7' || branch === 'hn' ? branch : 'q1';
 }
 
+function readSoundPreference() {
+  try {
+    return window.localStorage.getItem(DISPLAY_SOUND_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function storeSoundPreference(enabled: boolean) {
+  try {
+    if (enabled) window.localStorage.setItem(DISPLAY_SOUND_STORAGE_KEY, '1');
+    else window.localStorage.removeItem(DISPLAY_SOUND_STORAGE_KEY);
+  } catch {
+    // The preference only lasts for this page load.
+  }
+}
+
 function clampVolume(value: number) {
   return Math.min(1, Math.max(0.1, value));
 }
@@ -106,7 +134,11 @@ async function playCallChime(volume: number) {
   if (!audioContext) return;
 
   if (audioContext.state === 'suspended') {
-    await audioContext.resume();
+    try {
+      await audioContext.resume();
+    } catch {
+      return; // Without a recent tap the chime is skipped; the spoken number still plays.
+    }
   }
 
   const startAt = audioContext.currentTime;
@@ -163,6 +195,9 @@ function QueueDisplayPage() {
   const [now, setNow] = useState(() => new Date());
   const [isSoundEnabled, setIsSoundEnabled] = useState(false);
   const [volume, setVolume] = useState(getStoredVolume);
+  const [needsSoundTap, setNeedsSoundTap] = useState(readSoundPreference);
+  const [missingVietnameseVoice, setMissingVietnameseVoice] = useState(false);
+  const [connection, setConnection] = useState<ConnectionState>('connecting');
   const soundEnabledRef = useRef(false);
   const volumeRef = useRef(volume);
   const lastSeenRevisionRef = useRef<number | null>(null);
@@ -200,17 +235,20 @@ function QueueDisplayPage() {
     if (soundEnabledRef.current) {
       soundEnabledRef.current = false;
       setIsSoundEnabled(false);
+      storeSoundPreference(false);
       cancelAnnouncement();
       return;
     }
 
     const audioContext = getAudioContext();
     if (audioContext?.state === 'suspended') {
-      await audioContext.resume();
+      await audioContext.resume().catch(() => undefined);
     }
 
     soundEnabledRef.current = true;
     setIsSoundEnabled(true);
+    setNeedsSoundTap(false);
+    storeSoundPreference(true);
     void playCallChime(volumeRef.current);
   };
 
@@ -237,15 +275,59 @@ function QueueDisplayPage() {
   }, [branch]);
 
   useEffect(() => {
-    const clockTimer = window.setInterval(() => setNow(new Date()), 1000);
+    const clockTimer = window.setInterval(() => {
+      setNow(new Date());
+      // A TV left on overnight must not keep showing yesterday's last number.
+      setDisplayState((current) => current && current.queueDate !== getTodayInVietnam() ? null : current);
+    }, 1000);
     return () => window.clearInterval(clockTimer);
+  }, []);
+
+  useEffect(() => {
+    if (!isSoundEnabled) return;
+    if (!('speechSynthesis' in window)) {
+      setMissingVietnameseVoice(true);
+      return;
+    }
+    const checkVoices = () => {
+      const voices = window.speechSynthesis.getVoices();
+      // The list is often empty until the browser fires voiceschanged.
+      if (voices.length) setMissingVietnameseVoice(!voices.some((voice) => voice.lang.toLowerCase().startsWith('vi')));
+    };
+    checkVoices();
+    window.speechSynthesis.addEventListener('voiceschanged', checkVoices);
+    return () => window.speechSynthesis.removeEventListener('voiceschanged', checkVoices);
+  }, [isSoundEnabled]);
+
+  useEffect(() => {
+    // Keep the TV from dimming or sleeping; the lock is dropped whenever the page is hidden.
+    let lock: WakeLockSentinel | null = null;
+    let active = true;
+    const requestLock = async () => {
+      if (document.visibilityState !== 'visible' || !('wakeLock' in navigator)) return;
+      try {
+        lock = await navigator.wakeLock.request('screen');
+        if (!active) void lock.release();
+      } catch {
+        // Not allowed here (e.g. battery saver); the OS power settings then apply.
+      }
+    };
+    void requestLock();
+    document.addEventListener('visibilitychange', requestLock);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', requestLock);
+      void lock?.release();
+    };
   }, []);
 
   useEffect(() => {
     let isMounted = true;
     let realtimeChannel: ReturnType<typeof supabase.channel> | null = null;
     let connectionRetry: number | undefined;
+    let branchId: string | null = null;
     lastSeenRevisionRef.current = null;
+    setConnection('connecting');
 
     const applyDisplayRecord = (record: DisplayRecord | null) => {
       if (!isMounted) return;
@@ -260,10 +342,29 @@ function QueueDisplayPage() {
 
       setDisplayState({
         branch,
+        queueDate: record.queue_date,
         queueNumber: formatQueueNumber(record.queue_number),
         calledAt: new Date(record.called_at).getTime(),
         revision: Number(record.revision),
       });
+    };
+
+    // Re-reads the current call, e.g. after a network drop or sleep, when realtime events were missed.
+    // It updates the screen silently: a call missed while offline is not announced late.
+    const loadDisplayState = async () => {
+      if (!branchId) return false;
+      const { data, error } = await supabase
+        .from('branch_display_state')
+        .select('queue_date, queue_number, called_at, revision')
+        .eq('branch_id', branchId)
+        .maybeSingle();
+      if (!isMounted || error) return false;
+      const revision = Number(data?.revision ?? 0);
+      // A realtime event may already have delivered something newer than this read.
+      if (lastSeenRevisionRef.current !== null && revision < lastSeenRevisionRef.current) return true;
+      lastSeenRevisionRef.current = revision;
+      applyDisplayRecord(data);
+      return true;
     };
 
     const connectDisplay = async () => {
@@ -275,25 +376,20 @@ function QueueDisplayPage() {
         .maybeSingle();
 
       if (!isMounted) return;
-      if (branchError) {
-        retryDisplay();
-        return;
-      }
-      if (!branchRecord) return;
-
-      const { data: initialState, error: displayError } = await supabase
-        .from('branch_display_state')
-        .select('queue_date, queue_number, called_at, revision')
-        .eq('branch_id', branchRecord.id)
-        .maybeSingle();
-      if (!isMounted) return;
-      if (displayError) {
-        retryDisplay();
+      if (branchError || !branchRecord) {
+        setConnection('offline');
+        if (!branchRecord && !branchError) console.error(`Display branch "${branch}" is missing or inactive.`);
+        retryDisplay(branchError ? undefined : BRANCH_MISSING_RETRY_MS);
         return;
       }
 
-      lastSeenRevisionRef.current = Number(initialState?.revision ?? 0);
-      applyDisplayRecord(initialState);
+      branchId = branchRecord.id;
+      if (!(await loadDisplayState())) {
+        if (!isMounted) return;
+        setConnection('offline');
+        retryDisplay();
+        return;
+      }
 
       realtimeChannel = supabase
         .channel(`${DISPLAY_CHANNEL_NAME}:${branchRecord.id}`)
@@ -335,16 +431,36 @@ function QueueDisplayPage() {
             }
           },
         )
-        .subscribe();
+        .subscribe((status) => {
+          if (!isMounted) return;
+          if (status !== 'SUBSCRIBED') {
+            setConnection('offline');
+            return;
+          }
+          setConnection('live');
+          // supabase-js rejoins on its own after a drop; catch up on calls made meanwhile.
+          void loadDisplayState();
+        });
     };
 
-    const retryDisplay = () => {
-      connectionRetry = window.setTimeout(() => void connectDisplay(), 2000);
+    const retryDisplay = (delay = 2000) => {
+      connectionRetry = window.setTimeout(() => void connectDisplay(), delay);
     };
+
+    const resync = () => {
+      if (document.visibilityState === 'visible') void loadDisplayState();
+    };
+    const markOffline = () => setConnection('offline');
+    window.addEventListener('online', resync);
+    window.addEventListener('offline', markOffline);
+    document.addEventListener('visibilitychange', resync);
 
     void connectDisplay();
     return () => {
       isMounted = false;
+      window.removeEventListener('online', resync);
+      window.removeEventListener('offline', markOffline);
+      document.removeEventListener('visibilitychange', resync);
       window.clearTimeout(connectionRetry);
       if (realtimeChannel) {
         void supabase.removeChannel(realtimeChannel);
@@ -374,10 +490,15 @@ function QueueDisplayPage() {
           className="dym-display-logo"
         />
         <div className="dym-display-header-actions">
-          <div className="dym-display-status" aria-label="Màn hình đang hoạt động">
+          <div className="dym-display-status" data-state={connection} role="status">
             <span aria-hidden="true" />
-            Màn hình đang hoạt động
+            {CONNECTION_LABELS[connection]}
           </div>
+          {isSoundEnabled && missingVietnameseVoice && (
+            <p className="dym-display-voice-warning" role="status">
+              Máy chưa có giọng đọc tiếng Việt
+            </p>
+          )}
           <button
             type="button"
             className="dym-display-sound-toggle"
@@ -409,6 +530,13 @@ function QueueDisplayPage() {
           )}
         </div>
       </header>
+
+      {needsSoundTap && !isSoundEnabled && (
+        <button type="button" className="dym-display-sound-overlay" onClick={() => void handleSoundToggle()}>
+          <SpeakerWaveIcon aria-hidden="true" />
+          Chạm để bật âm thanh gọi số
+        </button>
+      )}
 
       <main className="dym-display-main">
         <p className="dym-display-label">
