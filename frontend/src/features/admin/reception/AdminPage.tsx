@@ -87,6 +87,13 @@ export function AdminPage({
     useState<RealtimeConnectionState>(
       navigator.onLine ? 'connected' : 'offline',
     );
+  const connectionStateRef = useRef(connectionState);
+  useEffect(() => { connectionStateRef.current = connectionState; }, [connectionState]);
+  // A connected realtime channel already refetches after a queue change; refetching here too doubles the load.
+  const refreshAfterQueueAction = useCallback(() => {
+    if (connectionStateRef.current === 'connected') return;
+    void queryClient.invalidateQueries({ queryKey: ['dashboardQueue', branch, date] });
+  }, [branch, date, queryClient]);
   const [customerNotification, setCustomerNotification] =
     useState<CustomerNotificationItem | null>(null);
   const [isNotificationSoundEnabled, setIsNotificationSoundEnabled] =
@@ -399,9 +406,7 @@ export function AdminPage({
             : row,
         ),
       );
-      void queryClient.invalidateQueries({
-        queryKey: ['dashboardQueue', branch, date],
-      });
+      refreshAfterQueueAction();
     }
     queueActionInFlight.current = false;
     setPendingQueueAction(null);
@@ -431,9 +436,7 @@ export function AdminPage({
       const nextQueueNumber = formatQueueNumber(result.queue_number);
       setCurrentQueue(nextQueueNumber);
       setAnnouncement(`Đã gọi lại số ${nextQueueNumber} — ${currentPatient}.`);
-      void queryClient.invalidateQueries({
-        queryKey: ['dashboardQueue', branch, date],
-      });
+      refreshAfterQueueAction();
     }
     queueActionInFlight.current = false;
     setPendingQueueAction(null);
@@ -483,13 +486,11 @@ export function AdminPage({
         setAnnouncement(`Đã đưa số ${row.queueNumber} về Chờ gọi.`);
       }
 
-      void queryClient.invalidateQueries({
-        queryKey: ['dashboardQueue', branch, date],
-      });
+      refreshAfterQueueAction();
     }
 
     setPendingUndoId(null);
-  }, [branch, date, isMutating, queryClient]);
+  }, [branch, date, isMutating, queryClient, refreshAfterQueueAction]);
 
   const callNextRef = useRef(callNext);
   const recallCurrentRef = useRef(recallCurrent);

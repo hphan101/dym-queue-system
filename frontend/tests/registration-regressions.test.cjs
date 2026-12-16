@@ -97,6 +97,16 @@ test('failed saves reject, never write a local success, and can be retried', asy
   assert.equal('printedTT25' in args.p_tt25_data, false);
 });
 
+test('edit conflicts ignore key order and print events but catch another desk\'s change', () => {
+  const { registrationEditSnapshot } = load('features/admin/registrations/registrationEdits.ts', {
+    '../../../lib/supabaseClient': { supabase: {} },
+  });
+  const base = registrationEditSnapshot({ ...fields, tt25_data: { language: 'en', job: { a: 1, b: 2 } } });
+  assert.equal(registrationEditSnapshot({ ...fields, tt25_data: { job: { b: 2, a: 1 }, language: 'en', printedTT25: true } }), base);
+  assert.notEqual(registrationEditSnapshot({ ...fields, tt25_data: { language: 'ja', job: { a: 1, b: 2 } } }), base);
+  assert.notEqual(registrationEditSnapshot({ ...fields, ward: 'Ba Đình', tt25_data: { language: 'en', job: { a: 1, b: 2 } } }), base);
+});
+
 test('network failures propagate to the edit form', async () => {
   const { saveRegistrationEdit } = load('features/admin/registrations/registrationEdits.ts', {
     '../../../lib/supabaseClient': { supabase: { rpc: async () => { throw new Error('offline'); } } },
@@ -198,6 +208,23 @@ test('printing both documents uses one request and reprinting never resets a sta
   const item = JSON.parse(localStorage.getItem('dym_registration_print_status_v1')).patient;
   assert.equal(item.consent, true);
   assert.equal(item.tt25, true);
+});
+
+test('bulk print marks every selected customer in one request', async () => {
+  const localStorage = storage();
+  const requests = [];
+  const status = load('features/admin/registrations/usePrintStatus.ts', {
+    react: {},
+    '../../../lib/supabaseClient': { supabase: { rpc: async (name, args) => { requests.push({ name, args }); return { error: null }; } } },
+  }, { window: { localStorage, dispatchEvent() {} }, CustomEvent: class {} });
+  await status.markRegistrationsPrinted(['a', 'b', 'c'], 'tt25');
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].name, 'update_registrations_print_status');
+  assert.equal(requests[0].args.p_registration_ids.join(), 'a,b,c');
+  assert.equal(requests[0].args.p_printed_consent, null);
+  const saved = JSON.parse(localStorage.getItem('dym_registration_print_status_v1'));
+  assert.equal(saved.c.tt25, true);
+  assert.equal(saved.c.consent, false);
 });
 
 test('editing a profile cannot overwrite print status from another workstation', async () => {

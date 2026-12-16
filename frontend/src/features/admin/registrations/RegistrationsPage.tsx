@@ -67,6 +67,7 @@ import { useAdminScope } from '../shared/useAdminScope';
 import { useSearchShortcut } from '../shared/useSearchShortcut';
 import {
   markRegistrationPrinted,
+  markRegistrationsPrinted,
   usePrintStatus,
 } from './usePrintStatus';
 import { normalizeSearch } from '../shared/adminFormatters';
@@ -258,9 +259,7 @@ export function RegistrationsPage({
       window.setTimeout(() => URL.revokeObjectURL(url), 120_000);
 
       try {
-        await Promise.all(
-          targets.map((row) => markRegistrationPrinted(row.id, mode)),
-        );
+        await markRegistrationsPrinted(targets.map((row) => row.id), mode);
       } catch {
         setBulkPrintError(
           'Đã mở file in nhưng chưa lưu đủ trạng thái in. Vui lòng kiểm tra kết nối và bấm In lại để thử lại.',

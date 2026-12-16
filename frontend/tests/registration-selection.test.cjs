@@ -8,9 +8,14 @@ const exportsForTable = {};
 const source = fs.readFileSync(path.resolve(__dirname, '../src/features/admin/registrations/RegistrationsTable.tsx'), 'utf8');
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
 const generic = new Proxy({}, { get: () => () => ({ label: '', className: '' }) });
-const anchorRef = { current: null };
+// The table calls useRef twice per render (selection anchor, latest handlers); keep each across renders.
+const refs = [];
+let refCall = 0;
 new Function('exports', 'require', code)(exportsForTable, name => {
-  if (name === 'react') return { useRef: () => anchorRef };
+  if (name === 'react') return {
+    useRef: (initial) => (refs[refCall++ % 2] ??= { current: initial }),
+    useEffect: (effect) => effect(), useMemo: (factory) => factory(), memo: (component) => component,
+  };
   if (name === 'react/jsx-runtime') return require(name);
   if (name === '@/components/ui/checkbox') return { Checkbox: 'checkbox' };
   if (name === './usePrintStatus') return { usePrintStatus: () => ({ getStatus: () => ({ consent: false, tt25: false }) }) };
@@ -43,7 +48,8 @@ test('Shift click selects the visible range in either direction and falls back w
   assert.deepEqual(calls.pop(), [['b'], true]);
 });
 
-const nodes = node => !node || typeof node !== 'object' ? [] : Array.isArray(node) ? node.flatMap(nodes) : [node, ...nodes(node.props?.children)];
+const nodes = node => !node || typeof node !== 'object' ? [] : Array.isArray(node) ? node.flatMap(nodes)
+  : typeof node.type === 'function' ? nodes(node.type(node.props)) : [node, ...nodes(node.props?.children)];
 test('only a female registration marked pregnant shows a pregnancy highlight, including when selected', () => {
   const rows = [
     { id: 'pregnant', gender: 'Nữ', tt25_data: { pregnancyStatus: 'pregnant' } },

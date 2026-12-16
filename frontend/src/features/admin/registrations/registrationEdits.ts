@@ -16,18 +16,33 @@ export interface RegistrationEditableFields {
   tt25_data?: TT25StoredExtras;
 }
 
+// Print events and medical history are saved separately, so they are not part of a details edit.
+const SEPARATELY_SAVED_EXTRAS = ['printedConsent', 'printedTT25', 'medicalHistory'];
+
+type EditableSnapshotSource = Record<Exclude<keyof RegistrationEditableFields, 'tt25_data'>, unknown> & { tt25_data?: object | null };
+
+// shortcut: compares against the realtime-refreshed row, not inside the save RPC; move the check into
+// update_registration_details if two desks still overwrite each other within the realtime delay.
+export function registrationEditSnapshot(row: EditableSnapshotSource): string {
+  const extras = Object.fromEntries(Object.entries(row.tt25_data ?? {})
+    .filter(([key]) => !SEPARATELY_SAVED_EXTRAS.includes(key)));
+  // jsonb and the optimistic local row order keys differently, so sort them at every level.
+  const sortKeys = (_key: string, value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([x], [y]) => x.localeCompare(y))) : value;
+  return JSON.stringify([
+    row.full_name, row.gender, row.birth_date, row.phone_number, row.identity_document,
+    row.company_name, row.province, row.ward, row.address_detail, extras,
+  ], sortKeys);
+}
+
 export async function saveRegistrationEdit(
   id: string,
   fields: RegistrationEditableFields,
 ): Promise<void> {
   if (!id) throw new Error('Không tìm thấy hồ sơ cần cập nhật.');
   const extras = fields.tt25_data ? { ...fields.tt25_data } : null;
-  if (extras) {
-    // Editing a profile must not overwrite print events from another workstation.
-    delete extras.printedConsent;
-    delete extras.printedTT25;
-    delete extras.medicalHistory;
-  }
+  // Editing a profile must not overwrite print events from another workstation.
+  if (extras) for (const key of SEPARATELY_SAVED_EXTRAS) delete extras[key as keyof TT25StoredExtras];
   const { error } = await supabase.rpc('update_registration_details', {
     p_registration_id: id,
     p_full_name: fields.full_name.trim(),

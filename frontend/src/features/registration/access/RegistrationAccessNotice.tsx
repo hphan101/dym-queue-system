@@ -1,4 +1,5 @@
-import { Camera, Headphones, RefreshCw, ScanLine, ShieldCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Camera, Clock, Headphones, RefreshCw, ScanLine, ShieldCheck } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -14,6 +15,13 @@ export function RegistrationAccessNotice({ state, assisted, lang = 'vi', onRetry
   onRetry: () => void;
 }) {
   const text = (vi: string, ja: string) => lang === 'ja' ? ja : vi;
+  const expiresAt = state.status === 'ready' && !state.assisted ? state.session.expiresAt : 0;
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!expiresAt) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, [expiresAt]);
   if (state.status === 'ready' && state.assisted) return null;
   if (state.status === 'checking') return (
     <div className="flex flex-col items-center gap-5 py-10" role="status">
@@ -21,6 +29,14 @@ export function RegistrationAccessNotice({ state, assisted, lang = 'vi', onRetry
       <Skeleton className="h-24 w-full" />
       <p className="text-sm text-muted-foreground">{assisted ? text('Đang mở phiên đăng ký…', '登録画面を開いています…') : text('Đang kiểm tra mã QR…', 'QRコードを確認しています…')}</p>
     </div>
+  );
+  const minutesLeft = Math.max(1, Math.ceil((expiresAt - now) / 60_000));
+  if (state.status === 'ready' && minutesLeft <= 3) return (
+    <Alert variant="warning" className="sticky top-2 z-20 mb-5 shadow-md" role="status">
+      <Clock className="size-4" aria-hidden="true" />
+      <AlertTitle>{text(`Còn khoảng ${minutesLeft} phút để hoàn tất`, `残り約${minutesLeft}分です`)}</AlertTitle>
+      <AlertDescription>{text('Vui lòng gửi đăng ký sớm. Khi hết giờ, bạn cần quét lại mã QR tại quầy lễ tân.', 'お早めに送信してください。時間を過ぎた場合は、受付のQRコードをもう一度読み取ってください。')}</AlertDescription>
+    </Alert>
   );
   if (state.status === 'ready') return (
     <Alert className="mb-5" role="status">

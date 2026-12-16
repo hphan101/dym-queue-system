@@ -84,6 +84,16 @@ export function useRegistrationAccess(branch: BranchCode | null, assisted = fals
     return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', expire); };
   }, [state, assisted]);
 
+  // A phone that scans a new QR into the same tab only changes the hash, which does not reload the page.
+  useEffect(() => {
+    if (assisted) return;
+    const onHashChange = () => {
+      if (new URLSearchParams(window.location.hash.slice(1)).get('qr')) setAttempt((value) => value + 1);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [assisted]);
+
   const invalidate = useCallback(() => {
     if (assisted) { setState({ status: 'checking' }); setAttempt((value) => value + 1); return; }
     clearRegistrationSession();

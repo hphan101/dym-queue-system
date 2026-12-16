@@ -36,6 +36,7 @@ import {
 import { usePrintStatus } from './usePrintStatus';
 import {
   type RegistrationEditableFields,
+  registrationEditSnapshot,
   saveRegistrationEdit,
 } from './registrationEdits';
 import type { RegistrationDetails } from './types';
@@ -81,6 +82,7 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
   const { getStatus } = usePrintStatus();
 
   const [isEditing, setIsEditing] = useState(false);
+  const [editBase, setEditBase] = useState('');
   const [isEditingHistory, setIsEditingHistory] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -214,6 +216,7 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
   const handleStartEdit = () => {
     if (!can('registrations', 'update')) return;
     setForm(buildInitialForm(effectiveRow));
+    setEditBase(registrationEditSnapshot(effectiveRow));
     setFormError(null);
     setSaveSuccess(false);
     setIsEditing(true);
@@ -244,6 +247,11 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
         setFormError(cccdErr);
         return;
       }
+    }
+
+    if (registrationEditSnapshot(effectiveRow) !== editBase) {
+      setFormError('Hồ sơ vừa được sửa ở máy khác. Hãy sao chép nội dung đang nhập, bấm Hủy để xem bản mới rồi sửa lại.');
+      return;
     }
 
     setIsSaving(true);

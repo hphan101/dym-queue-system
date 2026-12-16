@@ -90,6 +90,7 @@ export function RosterDashboardPage({
   const {
     selectedDate,
     setSelectedDate,
+    selectedMonth,
     selectedBranch,
     setSelectedBranch,
     roomsList,
@@ -122,9 +123,11 @@ export function RosterDashboardPage({
   const upcomingEnd=shiftIsoDate(selectedDate,6);
   const rangeEnd=upcomingEnd>monthEnd? upcomingEnd:monthEnd;
   const rangeKey=`${month}:${rangeEnd}`;
+  // The roster context already holds this month; fetch separately only when the next 7 days cross into next month.
+  const needsOwnRange=rangeEnd>monthEnd;
 
   useEffect(() => {
-    if(!isActiveTab||isLoading||receptionOnly) return;
+    if(!isActiveTab||isLoading||receptionOnly||!needsOwnRange) return;
     let current=true;
     setLoadingRange(true);
     setLoadError(null);
@@ -153,26 +156,35 @@ export function RosterDashboardPage({
     isActiveTab,
     isLoading,
     receptionOnly,
+    needsOwnRange,
     schedules,
     assignments,
     dailyRoomOverrides,
     refresh,
   ]);
 
+  const bundle=useMemo<DashboardBundle|null>(
+    () => needsOwnRange
+      ? result?.key===rangeKey? result.bundle:null
+      : selectedMonth===month? { schedules,assignments,dailyRoomOverrides }:null,
+    [needsOwnRange,result,rangeKey,selectedMonth,month,schedules,assignments,dailyRoomOverrides],
+  );
   const summary=useMemo(
     () =>
-      !receptionOnly&&result?.key===rangeKey
+      !receptionOnly&&bundle
         ? buildDashboardSummary(
-          result.bundle,
+          bundle,
           roomsList,
           selectedDate,
           branch,
           rosterToday,
         )
         :null,
-    [receptionOnly,result,rangeKey,roomsList,selectedDate,branch,rosterToday],
+    [receptionOnly,bundle,roomsList,selectedDate,branch,rosterToday],
   );
-  const busy=isLoading||loadingRange||!summary;
+  const rangeBusy=needsOwnRange&&loadingRange;
+  const rangeError=needsOwnRange? loadError:null;
+  const busy=isLoading||rangeBusy||!summary;
   const scopeBranch=branch==='q1'||branch==='q7'? branch:selectedBranch;
   const settlementHref=dashboardHref(
     'roster-settlement',
@@ -302,8 +314,8 @@ export function RosterDashboardPage({
           <Button
             variant="outline"
             size="sm"
-            disabled={!receptionOnly&&(isLoading||loadingRange)}
-            aria-busy={!receptionOnly&&(isLoading||loadingRange)}
+            disabled={!receptionOnly&&(isLoading||rangeBusy)}
+            aria-busy={!receptionOnly&&(isLoading||rangeBusy)}
             className="roster-dashboard-refresh"
             onClick={() => {
               setRefresh((value) => value+1);
@@ -318,10 +330,10 @@ export function RosterDashboardPage({
     >
       <div className="dym-roster-dashboard dym-onsite-page">
 
-        {receptionOnly? receptionOverview:loadError||errorBanner? (
+        {receptionOnly? receptionOverview:rangeError||errorBanner? (
           <Alert variant="destructive">
             <AlertTitle>Chưa tải được dữ liệu tổng quan</AlertTitle>
-            <AlertDescription>{loadError||errorBanner}</AlertDescription>
+            <AlertDescription>{rangeError||errorBanner}</AlertDescription>
             <Button
               variant="outline"
               size="sm"
