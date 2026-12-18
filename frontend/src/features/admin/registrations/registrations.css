@@ -62,9 +62,12 @@
     top: var(--registry-bulk-offset, 0px);
     z-index: 3;
   }
-  .dym-registrations-page .dym-table-scroller { overflow: visible; }
   .dym-registrations-page .dym-table-precision td { padding-block: 8px; }
-  .dym-registrations-page .dym-table-precision thead {
+}
+/* Sticky column headers need overflow: visible, so they are only on while the table fits its panel (measured in RegistrationsPage). */
+@media (min-width: 64rem) and (min-height: 36rem) {
+  .dym-registrations-page .dym-registry-panel[data-table-fits] .dym-table-scroller { overflow: visible; }
+  .dym-registrations-page .dym-registry-panel[data-table-fits] .dym-table-precision thead {
     position: sticky;
     top: var(--registry-column-offset, 0px);
     z-index: 2;

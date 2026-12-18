@@ -557,7 +557,9 @@ export function RegistrationsPage({
     const toolbar = registryToolbarRef.current;
     const bulkToolbar = bulkToolbarRef.current;
     const workspace = toolbar?.closest<HTMLElement>('.dym-admin-workspace');
-    if (!header || !toolbar || !workspace) return;
+    const panel = toolbar?.closest<HTMLElement>('.dym-registry-panel');
+    const table = panel?.querySelector<HTMLElement>('.dym-table-precision');
+    if (!header || !toolbar || !workspace || !panel) return;
 
     const updateStickyOffsets = () => {
       const headerHeight = header.getBoundingClientRect().height;
@@ -566,11 +568,15 @@ export function RegistrationsPage({
       workspace.style.setProperty('--registry-header-height', `${headerHeight}px`);
       workspace.style.setProperty('--registry-bulk-offset', `${bulkOffset}px`);
       workspace.style.setProperty('--registry-column-offset', `${bulkOffset + bulkHeight}px`);
+      // A table wider than its panel must scroll sideways instead of spilling out under sticky headers.
+      panel.toggleAttribute('data-table-fits', !!table && table.offsetWidth <= panel.clientWidth);
     };
     const observer = new ResizeObserver(updateStickyOffsets);
     observer.observe(header);
     observer.observe(toolbar);
     if (bulkToolbar) observer.observe(bulkToolbar);
+    observer.observe(panel);
+    if (table) observer.observe(table);
     updateStickyOffsets();
     return () => observer.disconnect();
   }, [showBulkToolbar]);
