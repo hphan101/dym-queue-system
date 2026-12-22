@@ -1,0 +1,96 @@
+# Nightly encrypted backup of the Supabase database and personnel files to Cloudflare R2.
+# Setup and restore steps: docs/backup.md. This repository is public, so nothing here may
+# print data, file names or secrets to the log.
+name: Nightly backup
+
+on:
+  schedule:
+    - cron: '0 19 * * *' # 02:00 Vietnam time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash # adds pipefail, so a failed tar or curl stops the backup
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      # R2 rejects the extra checksums that newer AWS CLI versions send by default.
+      AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
+      AWS_RESPONSE_CHECKSUM_VALIDATION: WHEN_REQUIRED
+      R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+    steps:
+      - name: Check secrets
+        run: |
+          for name in SUPABASE_DB_URL SUPABASE_URL SUPABASE_SECRET_KEY BACKUP_PASSPHRASE AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY R2_BUCKET; do
+            if [ -z "${!name}" ]; then echo "::error::Missing secret for $name"; exit 1; fi
+          done
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - name: Dump database
+        run: |
+          mkdir -p backup
+          # Supabase's own schemas (extensions, vault, realtime…) are recreated by a new project.
+          pg_dump "$SUPABASE_DB_URL" --format=custom --no-owner \
+            --schema=public --schema=auth --schema=storage --schema=supabase_migrations \
+            --file=backup/database.dump
+          # pg_dump leaves out which tables Realtime publishes; without them calls stop reaching the screens.
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -Atc "select format('alter publication supabase_realtime add table %I.%I;', schemaname, tablename)
+            from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public'" > backup/realtime.sql
+          test -s backup/realtime.sql
+          # Fails if the archive cannot be read back.
+          pg_restore --list backup/database.dump > /dev/null
+          echo "Database: $(du -h backup/database.dump | cut -f1)"
+
+      - name: Copy personnel files
+        run: |
+          npm ci --prefix frontend --ignore-scripts --no-audit --no-fund > /dev/null
+          mkdir -p backup/personnel-documents
+          expected=$(psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from storage.objects where bucket_id = 'personnel-documents'")
+          node frontend/scripts/backup-storage.mjs backup
+          copied=$(find backup/personnel-documents -type f | wc -l)
+          if [ "$copied" -lt "$expected" ]; then echo "::error::Copied $copied of $expected personnel files"; exit 1; fi
+
+      - name: Encrypt and upload
+        run: |
+          name="daily/$(TZ=Asia/Ho_Chi_Minh date +%Y-%m-%d).tar.gpg"
+          tar -cf - backup | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 \
+            --symmetric --cipher-algo AES256 -o backup.tar.gpg 3<<< "$BACKUP_PASSPHRASE"
+          # Fails if the encrypted file cannot be opened again.
+          gpg --batch --pinentry-mode loopback --passphrase-fd 3 -d backup.tar.gpg 3<<< "$BACKUP_PASSPHRASE" 2> /dev/null | tar -tf - > /dev/null
+          rm -rf backup
+          aws s3 cp backup.tar.gpg "s3://$R2_BUCKET/$name" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          echo "Uploaded $name ($(du -h backup.tar.gpg | cut -f1))"
