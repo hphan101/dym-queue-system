@@ -1,7 +1,6 @@
 import { hasPermission, isWithinStaffScope, parsePermissions, type StaffPermissions, type StaffScope, type PermissionAction } from "../_shared/staffPermissions.ts";
 import { type SupabaseClient, type User } from "npm:@supabase/supabase-js@2";
 import {
-  CONTROL_CHARACTERS,
   getBearerToken,
   isOriginAllowed,
   isRecord,
@@ -17,6 +16,8 @@ import {
 
 const MAX_REQUEST_BYTES = 16_384;
 const MAX_STAFF_ACCOUNTS = 200;
+const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 72;
 const USER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ALLOWED_BRANCH_CODES = new Set(["q1", "q7", "hn"]);
 const ALLOWED_ROLES = new Set(["admin", "operator", "receptionist"]);
@@ -67,6 +68,10 @@ type StaffRequest =
   | ResetPasswordInput
   | DeleteStaffInput;
 
+function isValidPassword(password: string): boolean {
+  return isSafeText(password, MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH);
+}
+
 function parseStaffInput(value: Record<string, unknown>): StaffInput | null {
   const displayName = typeof value.displayName === "string"
     ? value.displayName.trim().normalize("NFC")
@@ -106,9 +111,7 @@ function parsePayload(value: unknown): StaffRequest | null {
     if (
       !staff ||
       !LOGIN_NAME_PATTERN.test(loginName) ||
-      password.length < 6 ||
-      password.length > 72 ||
-      CONTROL_CHARACTERS.test(password)
+      !isValidPassword(password)
     ) {
       return null;
     }
@@ -141,9 +144,7 @@ function parsePayload(value: unknown): StaffRequest | null {
     const password = typeof value.password === "string" ? value.password : "";
     if (
       !USER_ID_PATTERN.test(userId) ||
-      password.length < 6 ||
-      password.length > 72 ||
-      CONTROL_CHARACTERS.test(password)
+      !isValidPassword(password)
     ) {
       return null;
     }
@@ -276,6 +277,11 @@ async function replaceBranchAccess(
     .from("staff_branch_access")
     .insert(branchIds.map((branchId) => ({ user_id: userId, branch_id: branchId })));
   if (insertError) throw insertError;
+}
+
+async function revokeSessions(client: SupabaseClient, userId: string) {
+  const { error } = await client.rpc("revoke_staff_sessions", { p_user_id: userId });
+  if (error) throw error;
 }
 
 async function recordAuditLog(
@@ -589,16 +595,16 @@ async function handleSetActive(
     throw profileUpdateError;
   }
 
-  if (!payload.isActive) {
-    await serviceClient.auth.admin.signOut(payload.userId, "global").catch(() => undefined);
-  }
-
   await recordAuditLog(
     serviceClient,
     actor.id,
     payload.isActive ? "staff.unlocked" : "staff.locked",
     payload.userId,
   );
+
+  if (!payload.isActive) {
+    await revokeSessions(serviceClient, payload.userId);
+  }
 
   return jsonResponse({ success: true, permissionSchemaVersion: 1 }, 200, origin);
 }
@@ -624,9 +630,8 @@ async function handleResetPassword(
   );
   if (passwordError) throw passwordError;
 
-  await serviceClient.auth.admin.signOut(payload.userId, "global").catch(() => undefined);
-
   await recordAuditLog(serviceClient, actor.id, "staff.password_reset", payload.userId);
+  await revokeSessions(serviceClient, payload.userId);
 
   return jsonResponse({ success: true, permissionSchemaVersion: 1 }, 200, origin);
 }

@@ -16,6 +16,7 @@ import {
 import { BRANCH_NAMES } from '../../../config/branches';
 import type { BranchCode } from '../../../types/domain';
 import type { StaffFormState, StaffRole } from './types';
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, PASSWORD_HINT } from '@/lib/passwordPolicy';
 import { getDefaultPermissions } from '@/lib/staffPermissions';
 import { StaffPermissionMatrix } from './StaffPermissionMatrix';
 
@@ -179,11 +180,11 @@ export const StaffFormModal: React.FC<StaffFormModalProps> = ({
                 disabled={isSaving}
                 type="password"
                 value={form.password}
-                minLength={6}
-                maxLength={72}
+                minLength={MIN_PASSWORD_LENGTH}
+                maxLength={MAX_PASSWORD_LENGTH}
                 required
                 autoComplete="new-password"
-                placeholder="Tối thiểu 6 ký tự"
+                placeholder={PASSWORD_HINT}
                 onChange={(event) =>
                   setForm((current) => ({
                     ...current,

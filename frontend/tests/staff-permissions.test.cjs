@@ -176,8 +176,8 @@ test('database matrix enforces grants, denied mutations and branch scope through
     assert.deepEqual((await db.query('select * from public.get_personnel_identity()')).rows, []);
     // HC + set-up creation runs as the caller, so its permission check must not need require_permission.
     const createOnsite = `select schedule_type from public.create_onsite_with_setup(
-      '[{"schedule_type":"onsite_exam","branch_code":"q1","schedule_date":"2026-12-20","campaign_code":"hc1","company_name":"ACME"}]'::jsonb,
-      '[{"schedule_type":"setup","branch_code":"q1","schedule_date":"2026-12-19","campaign_code":"su1","company_name":"ACME"}]'::jsonb)`;
+      '[{"schedule_type":"onsite_exam","branch_code":"q1","schedule_date":"2099-12-20","campaign_code":"hc1","company_name":"ACME"}]'::jsonb,
+      '[{"schedule_type":"setup","branch_code":"q1","schedule_date":"2099-12-19","campaign_code":"su1","company_name":"ACME"}]'::jsonb)`;
     await assert.rejects(db.query(createOnsite), /PERMISSION_DENIED/);
     await db.exec('reset role');
     const onsiteCreator = { ...permissions, onsite: { view: true, create: true, update: false, delete: false } };

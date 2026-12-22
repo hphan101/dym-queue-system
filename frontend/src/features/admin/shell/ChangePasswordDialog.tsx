@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, PASSWORD_HINT } from '@/lib/passwordPolicy';
 import { changeOwnPassword } from '../shared/adminIdentity';
 
 export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
@@ -53,12 +54,12 @@ export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="own-new-password">Mật khẩu mới</Label>
-              <Input id="own-new-password" type="password" required minLength={6} maxLength={72} autoComplete="new-password"
-                placeholder="Tối thiểu 6 ký tự" disabled={isSaving} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
+              <Input id="own-new-password" type="password" required minLength={MIN_PASSWORD_LENGTH} maxLength={MAX_PASSWORD_LENGTH} autoComplete="new-password"
+                placeholder={PASSWORD_HINT} disabled={isSaving} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="own-confirm-password">Xác nhận mật khẩu mới</Label>
-              <Input id="own-confirm-password" type="password" required minLength={6} maxLength={72} autoComplete="new-password"
+              <Input id="own-confirm-password" type="password" required minLength={MIN_PASSWORD_LENGTH} maxLength={MAX_PASSWORD_LENGTH} autoComplete="new-password"
                 disabled={isSaving} value={confirmedPassword} onChange={(event) => setConfirmedPassword(event.target.value)} />
             </div>
             <DialogFooter>

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, PASSWORD_HINT } from '@/lib/passwordPolicy';
 import type { StaffAccount } from './types';
 
 export interface StaffPasswordResetModalProps {
@@ -69,12 +70,12 @@ export const StaffPasswordResetModal: React.FC<StaffPasswordResetModalProps> = (
               type="password"
               disabled={isResetting}
               value={newPassword}
-              minLength={6}
-              maxLength={72}
+              minLength={MIN_PASSWORD_LENGTH}
+              maxLength={MAX_PASSWORD_LENGTH}
               required
               autoFocus
               autoComplete="new-password"
-              placeholder="Tối thiểu 6 ký tự"
+              placeholder={PASSWORD_HINT}
               onChange={(event) => setNewPassword(event.target.value)}
             />
           </div>
@@ -89,8 +90,8 @@ export const StaffPasswordResetModal: React.FC<StaffPasswordResetModalProps> = (
               type="password"
               disabled={isResetting}
               value={confirmedPassword}
-              minLength={6}
-              maxLength={72}
+              minLength={MIN_PASSWORD_LENGTH}
+              maxLength={MAX_PASSWORD_LENGTH}
               required
               autoComplete="new-password"
               placeholder="Nhập lại mật khẩu mới"

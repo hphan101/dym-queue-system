@@ -337,6 +337,23 @@ export function getPersonnelIdentityError(
   return null;
 }
 
+// Costs are whole, non-negative VND.
+function toCost(value: unknown): number {
+  return Math.max(0, Math.round(Number(value) || 0));
+}
+
+function normalizeRosterAssignment(row: RosterAssignment): RosterAssignment {
+  const baseCost = Number(row.base_cost_snapshot ?? 0);
+  const allowanceCost = Number(row.allowance_cost ?? 0);
+  return {
+    ...row,
+    daily_override_id: row.daily_override_id ?? null,
+    base_cost_snapshot: baseCost,
+    allowance_cost: allowanceCost,
+    total_cost: Number(row.total_cost ?? baseCost + allowanceCost),
+  };
+}
+
 // identity_number and practicing_certificate are not readable by column; they come from
 // get_personnel_identity, which returns rows only for the personnel permission.
 const PERSONNEL_COLUMNS =
@@ -404,36 +421,13 @@ export async function saveMedicalPersonnel(
     role_type: input.role_type,
     phone_number: input.phone_number.trim(),
     email: input.email.trim(),
-    fixed_cost: Math.max(0, Math.round(Number(input.fixed_cost) || 0)),
+    fixed_cost: toCost(input.fixed_cost),
     is_active: input.is_active ?? true,
     updated_at: new Date().toISOString(),
   };
 
-  if (input.id) {
-    const { data, error } = await supabase
-      .from('medical_personnel')
-      .update(payload)
-      .eq('id', input.id)
-      .select(PERSONNEL_COLUMNS)
-      .single();
-
-    if (error) {
-      if (error.code === '23505') {
-        throw new Error(`Mã nhân sự "${payload.personnel_code}" đã tồn tại.`);
-      }
-      throw new Error(error.message || 'Không thể cập nhật nhân sự.');
-    }
-    return {
-      ...(data as MedicalPersonnel),
-      identity_number: payload.identity_number,
-      practicing_certificate: payload.practicing_certificate,
-      fixed_cost: Number(data.fixed_cost ?? 0),
-    };
-  }
-
-  const { data, error } = await supabase
-    .from('medical_personnel')
-    .insert(payload)
+  const table = supabase.from('medical_personnel');
+  const { data, error } = await (input.id ? table.update(payload).eq('id', input.id) : table.insert(payload))
     .select(PERSONNEL_COLUMNS)
     .single();
 
@@ -441,7 +435,7 @@ export async function saveMedicalPersonnel(
     if (error.code === '23505') {
       throw new Error(`Mã nhân sự "${payload.personnel_code}" đã tồn tại.`);
     }
-    throw new Error(error.message || 'Không thể thêm nhân sự mới.');
+    throw new Error(error.message || (input.id ? 'Không thể cập nhật nhân sự.' : 'Không thể thêm nhân sự mới.'));
   }
 
   return {
@@ -449,7 +443,7 @@ export async function saveMedicalPersonnel(
     identity_number: payload.identity_number,
     practicing_certificate: payload.practicing_certificate,
     fixed_cost: Number(data.fixed_cost ?? 0),
-    assignment_count: 0,
+    ...(input.id ? {} : { assignment_count: 0 }),
   };
 }
 
@@ -499,7 +493,7 @@ export async function bulkImportMedicalPersonnel(
     role_type: item.role_type,
     phone_number: item.phone_number.trim(),
     email: item.email.trim(),
-    fixed_cost: Math.max(0, Math.round(Number(item.fixed_cost) || 0)),
+    fixed_cost: toCost(item.fixed_cost),
     is_active: item.is_active ?? true,
     updated_at: nowIso,
   }));
@@ -935,18 +929,7 @@ export async function fetchRosterBundleForRange(
       a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at),
   );
 
-  const assignments = ((assignmentsData ?? []) as RosterAssignment[]).map(
-    (a) => ({
-      ...a,
-      daily_override_id: a.daily_override_id ?? null,
-      base_cost_snapshot: Number(a.base_cost_snapshot ?? 0),
-      allowance_cost: Number(a.allowance_cost ?? 0),
-      total_cost: Number(
-        a.total_cost ??
-          Number(a.base_cost_snapshot ?? 0) + Number(a.allowance_cost ?? 0),
-      ),
-    }),
-  );
+  const assignments = assignmentsData.map(normalizeRosterAssignment);
 
   return { schedules, assignments, dailyRoomOverrides };
 }
@@ -1060,10 +1043,7 @@ function buildOnsiteSchedulePayload(
   };
 
   if (input.default_allowance !== undefined) {
-    payload.default_allowance = Math.max(
-      0,
-      Math.round(Number(input.default_allowance) || 0),
-    );
+    payload.default_allowance = toCost(input.default_allowance);
   }
   if (input.position_list !== undefined) {
     payload.position_list = Array.from(
@@ -1281,7 +1261,7 @@ export async function updateCampaignDefaultAllowance(
   schedule: RosterSchedule;
   updatedAssignments: RosterAssignment[];
 }> {
-  const safeAllowance = Math.max(0, Math.round(Number(allowanceCost) || 0));
+  const safeAllowance = toCost(allowanceCost);
 
   const { data: schedData, error: schedErr } = await supabase
     .from('roster_schedules')
@@ -1314,18 +1294,7 @@ export async function updateCampaignDefaultAllowance(
       );
     }
 
-    updatedAssignments = ((assignData ?? []) as RosterAssignment[]).map(
-      (a) => ({
-        ...a,
-        daily_override_id: a.daily_override_id ?? null,
-        base_cost_snapshot: Number(a.base_cost_snapshot ?? 0),
-        allowance_cost: Number(a.allowance_cost ?? 0),
-        total_cost: Number(
-          a.total_cost ??
-            Number(a.base_cost_snapshot ?? 0) + Number(a.allowance_cost ?? 0),
-        ),
-      }),
-    );
+    updatedAssignments = ((assignData ?? []) as RosterAssignment[]).map(normalizeRosterAssignment);
   }
 
   return {
@@ -1342,10 +1311,7 @@ export async function duplicateOnsiteCampaign(
   schedule: RosterSchedule;
   insertedAssignments: RosterAssignment[];
 }> {
-  const targetAllowance = Math.max(
-    0,
-    Math.round(Number(input.default_allowance) || 0),
-  );
+  const targetAllowance = toCost(input.default_allowance);
 
   const payloads = (copyAssignments ? sourceAssignments : []).map((item, idx) => ({
     room_id: null,
@@ -1356,14 +1322,11 @@ export async function duplicateOnsiteCampaign(
     start_minute: item.start_minute ?? null,
     end_minute: item.end_minute ?? null,
     day_rate_snapshot: item.day_rate_snapshot ?? null,
-    base_cost_snapshot: Math.max(
-      0,
-      Math.round(Number(item.base_cost_snapshot) || 0),
-    ),
+    base_cost_snapshot: toCost(item.base_cost_snapshot),
     allowance_cost:
       input.default_allowance !== undefined
         ? targetAllowance
-        : Math.max(0, Math.round(Number(item.allowance_cost) || 0)),
+        : toCost(item.allowance_cost),
     note: item.note || '',
     sort_order: item.sort_order ?? (idx + 1) * 10,
   }));
@@ -1392,18 +1355,7 @@ export async function duplicateOnsiteCampaign(
     );
   }
 
-  const insertedAssignments = ((insertedData ?? []) as RosterAssignment[]).map(
-    (a) => ({
-      ...a,
-      daily_override_id: a.daily_override_id ?? null,
-      base_cost_snapshot: Number(a.base_cost_snapshot ?? 0),
-      allowance_cost: Number(a.allowance_cost ?? 0),
-      total_cost: Number(
-        a.total_cost ??
-          Number(a.base_cost_snapshot ?? 0) + Number(a.allowance_cost ?? 0),
-      ),
-    }),
-  );
+  const insertedAssignments = ((insertedData ?? []) as RosterAssignment[]).map(normalizeRosterAssignment);
 
   return { schedule: createdSchedule, insertedAssignments };
 }
@@ -1422,14 +1374,8 @@ export async function deleteRosterSchedule(scheduleId: string): Promise<void> {
 export async function saveRosterAssignment(
   input: RosterAssignmentInput,
 ): Promise<RosterAssignment> {
-  const baseCost = Math.max(
-    0,
-    Math.round(Number(input.base_cost_snapshot) || 0),
-  );
-  const allowanceCost = Math.max(
-    0,
-    Math.round(Number(input.allowance_cost) || 0),
-  );
+  const baseCost = toCost(input.base_cost_snapshot);
+  const allowanceCost = toCost(input.allowance_cost);
 
   const payload = {
     schedule_id: input.schedule_id,
@@ -1461,13 +1407,7 @@ export async function saveRosterAssignment(
       }
       throw new Error(error.message || 'Không thể cập nhật phân công nhân sự.');
     }
-    return {
-      ...(data as RosterAssignment),
-      daily_override_id: data.daily_override_id ?? null,
-      base_cost_snapshot: Number(data.base_cost_snapshot ?? 0),
-      allowance_cost: Number(data.allowance_cost ?? 0),
-      total_cost: Number(data.total_cost ?? baseCost + allowanceCost),
-    };
+    return normalizeRosterAssignment(data as RosterAssignment);
   }
 
   const { data, error } = await supabase
@@ -1480,13 +1420,7 @@ export async function saveRosterAssignment(
     throw new Error(error.message || 'Không thể thêm phân công nhân sự.');
   }
 
-  return {
-    ...(data as RosterAssignment),
-    daily_override_id: data.daily_override_id ?? null,
-    base_cost_snapshot: Number(data.base_cost_snapshot ?? 0),
-    allowance_cost: Number(data.allowance_cost ?? 0),
-    total_cost: Number(data.total_cost ?? baseCost + allowanceCost),
-  };
+  return normalizeRosterAssignment(data as RosterAssignment);
 }
 
 export async function fetchRosterAssignmentChanges(assignmentId: string) {
@@ -1717,11 +1651,8 @@ export async function copyInsiteScheduleFromDate(
       start_minute: item.start_minute,
       end_minute: item.end_minute,
       day_rate_snapshot: item.day_rate_snapshot,
-      base_cost_snapshot: Math.max(
-        0,
-        Math.round(Number(item.base_cost_snapshot) || 0),
-      ),
-      allowance_cost: Math.max(0, Math.round(Number(item.allowance_cost) || 0)),
+      base_cost_snapshot: toCost(item.base_cost_snapshot),
+      allowance_cost: toCost(item.allowance_cost),
       note: item.note ?? '',
       sort_order: item.sort_order ?? 100,
     });
@@ -1750,18 +1681,7 @@ export async function copyInsiteScheduleFromDate(
     );
   }
 
-  const insertedAssignments = ((insertedData ?? []) as RosterAssignment[]).map(
-    (a) => ({
-      ...a,
-      daily_override_id: a.daily_override_id ?? null,
-      base_cost_snapshot: Number(a.base_cost_snapshot ?? 0),
-      allowance_cost: Number(a.allowance_cost ?? 0),
-      total_cost: Number(
-        a.total_cost ??
-          Number(a.base_cost_snapshot ?? 0) + Number(a.allowance_cost ?? 0),
-      ),
-    }),
-  );
+  const insertedAssignments = ((insertedData ?? []) as RosterAssignment[]).map(normalizeRosterAssignment);
 
   return {
     copiedCount: insertedAssignments.length,

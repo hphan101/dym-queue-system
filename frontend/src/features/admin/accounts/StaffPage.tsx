@@ -1,5 +1,6 @@
 import { SearchField } from '@/components/search-field';
 import { NumberedPagination } from '@/components/numbered-pagination';
+import { MIN_PASSWORD_LENGTH } from '@/lib/passwordPolicy';
 import { getDefaultPermissions } from '@/lib/staffPermissions';
 import { Avatar } from '@astryxdesign/core/Avatar';
 import {
@@ -288,11 +289,11 @@ export function StaffPage({
     if (
       form.displayName.trim().length < 2 ||
       !/^[a-z0-9][a-z0-9._-]{2,31}$/i.test(form.loginName.trim()) ||
-      (!form.userId && form.password.length < 6) ||
+      (!form.userId && form.password.length < MIN_PASSWORD_LENGTH) ||
       form.branchCodes.length === 0
     ) {
       setFormError(
-        'Vui lòng nhập đủ thông tin, mật khẩu từ 6 ký tự và chọn ít nhất một chi nhánh cho tài khoản.',
+        `Vui lòng nhập đủ thông tin, mật khẩu từ ${MIN_PASSWORD_LENGTH} ký tự và chọn ít nhất một chi nhánh cho tài khoản.`,
       );
       return;
     }
@@ -460,8 +461,8 @@ export function StaffPage({
     event.preventDefault();
     if (!passwordResetAccount) return;
 
-    if (newPassword.length < 6) {
-      setPasswordResetError('Mật khẩu mới cần ít nhất 6 ký tự.');
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      setPasswordResetError(`Mật khẩu mới cần ít nhất ${MIN_PASSWORD_LENGTH} ký tự.`);
       return;
     }
     if (newPassword !== confirmedPassword) {

@@ -19,10 +19,10 @@ test('staff change their own password only after proving the current one', async
     signInWithPassword: async (input) => { calls.push(['signIn', input]); return { error: input.password === 'old-pass' ? null : { message: 'invalid' } }; },
     updateUser: async (input) => { calls.push(['update', input]); return { error: null }; },
   };
-  const { changeOwnPassword } = load('features/admin/shared/adminIdentity.ts', { supabaseClient: { supabase: { auth } } });
+  const { changeOwnPassword } = load('features/admin/shared/adminIdentity.ts', { supabaseClient: { supabase: { auth } }, passwordPolicy: load('lib/passwordPolicy.ts', {}) });
   await assert.rejects(changeOwnPassword('wrong', 'new-pass'), /hiện tại không đúng/);
   assert.deepEqual(calls.map(([name]) => name), ['signIn']);
-  await assert.rejects(changeOwnPassword('old-pass', '12345'), /6 đến 72/);
+  await assert.rejects(changeOwnPassword('old-pass', '1234567'), /8 đến 72/);
   await assert.rejects(changeOwnPassword('old-pass', 'old-pass'), /khác mật khẩu hiện tại/);
   await changeOwnPassword('old-pass', 'new-pass');
   assert.deepEqual(calls.slice(1), [

@@ -1,3 +1,4 @@
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '@/lib/passwordPolicy';
 import { supabase } from '../../../lib/supabaseClient';
 
 const STAFF_NAME_STORAGE_KEY = 'dym-admin-staff-name';
@@ -46,8 +47,8 @@ export function clearRememberedStaffName() {
 // Re-signing in proves the current password and satisfies Supabase's secure_password_change,
 // which would otherwise demand an email nonce that internal staff addresses cannot receive.
 export async function changeOwnPassword(currentPassword: string, newPassword: string) {
-  if (newPassword.length < 6 || newPassword.length > 72) {
-    throw new Error('Mật khẩu mới phải có từ 6 đến 72 ký tự.');
+  if (newPassword.length < MIN_PASSWORD_LENGTH || newPassword.length > MAX_PASSWORD_LENGTH) {
+    throw new Error(`Mật khẩu mới phải có từ ${MIN_PASSWORD_LENGTH} đến ${MAX_PASSWORD_LENGTH} ký tự.`);
   }
   if (newPassword === currentPassword) {
     throw new Error('Mật khẩu mới phải khác mật khẩu hiện tại.');

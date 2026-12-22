@@ -1,3 +1,4 @@
+import { MIN_PASSWORD_LENGTH } from '@/lib/passwordPolicy';
 import { supabase } from '@/lib/supabaseClient';
 import type { StaffAccount } from './types';
 
@@ -29,7 +30,7 @@ export function apiErrorMessage(code?: string) {
     case 'STAFF_CHANGED':
       return 'Tài khoản vừa được cập nhật. Vui lòng tải lại danh sách và thử lại.';
     case 'CREATE_FAILED':
-      return 'Không thể tạo tài khoản trên hệ thống xác thực. Vui lòng kiểm tra lại mật khẩu (tối thiểu 6 ký tự).';
+      return `Không thể tạo tài khoản trên hệ thống xác thực. Vui lòng kiểm tra lại mật khẩu (tối thiểu ${MIN_PASSWORD_LENGTH} ký tự).`;
     case 'ORIGIN_NOT_ALLOWED':
       return 'Địa chỉ mạng này chưa được cấp quyền CORS. Vui lòng kiểm tra cấu hình mạng.';
     case 'AUTH_REQUIRED':

@@ -8,7 +8,7 @@ const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKi
 function loadApi(auth, fetch) {
   const exports = {};
   new Function('exports', 'require', 'fetch', 'testEnv', code)(exports,
-    name => { assert.equal(name, '@/lib/supabaseClient'); return { supabase: { auth } }; }, fetch,
+    name => ({ '@/lib/supabaseClient': { supabase: { auth } }, '@/lib/passwordPolicy': { MIN_PASSWORD_LENGTH: 8 } })[name], fetch,
     { VITE_SUPABASE_URL: 'https://example.invalid', VITE_SUPABASE_PUBLISHABLE_KEY: 'public-test-key' });
   return exports;
 }
