@@ -1191,6 +1191,16 @@ export async function renameCampaignPosition(
   if (!trimmedNew) {
     throw new Error('Tên vị trí không được để trống.');
   }
+  // Two positions sharing a name would merge their people for good.
+  if (
+    currentPositionList.some(
+      (p) =>
+        p.trim() !== trimmedOld &&
+        p.trim().toLowerCase() === trimmedNew.toLowerCase(),
+    )
+  ) {
+    throw new Error(`Vị trí "${trimmedNew}" đã có trong đoàn khám này.`);
+  }
 
   const nextPositions = Array.from(
     new Set(
@@ -1310,6 +1320,7 @@ export async function duplicateOnsiteCampaign(
 ): Promise<{
   schedule: RosterSchedule;
   insertedAssignments: RosterAssignment[];
+  skippedNames: string[];
 }> {
   const targetAllowance = toCost(input.default_allowance);
 
@@ -1331,33 +1342,21 @@ export async function duplicateOnsiteCampaign(
     sort_order: item.sort_order ?? (idx + 1) * 10,
   }));
 
-  if (typeof __DYM_CLOUDFLARE__ !== 'undefined' && __DYM_CLOUDFLARE__) {
-    const { data, error } = await supabase.rpc('create_onsite_with_assignments', {
-      p_schedule: buildOnsiteSchedulePayload(input),
-      p_assignments: payloads,
-    });
-    if (error) throw new Error(error.message || 'Không thể nhân bản đoàn khám.');
-    const result = data as { schedule: RosterSchedule; insertedAssignments: RosterAssignment[] };
-    return { schedule: normalizeRosterSchedule(result.schedule), insertedAssignments: result.insertedAssignments };
-  }
-
-  const createdSchedule = await saveOnsiteSchedule({ ...input, id: null });
-  if (!payloads.length) return { schedule: createdSchedule, insertedAssignments: [] };
-
-  const { data: insertedData, error: insertErr } = await supabase
-    .from('roster_assignments')
-    .insert(payloads.map(payload => ({ ...payload, schedule_id: createdSchedule.id })))
-    .select('*');
-
-  if (insertErr) {
-    throw new Error(
-      insertErr.message || 'Đã tạo đoàn mới nhưng không thể sao chép nhân sự.',
-    );
-  }
-
-  const insertedAssignments = ((insertedData ?? []) as RosterAssignment[]).map(normalizeRosterAssignment);
-
-  return { schedule: createdSchedule, insertedAssignments };
+  const { data, error } = await supabase.rpc('create_onsite_with_assignments', {
+    p_schedule: buildOnsiteSchedulePayload(input),
+    p_assignments: payloads,
+  });
+  if (error) throw new Error(error.message || 'Không thể nhân bản đoàn khám.');
+  const result = data as {
+    schedule: RosterSchedule;
+    insertedAssignments: RosterAssignment[];
+    skippedNames?: string[];
+  };
+  return {
+    schedule: normalizeRosterSchedule(result.schedule),
+    insertedAssignments: result.insertedAssignments.map(normalizeRosterAssignment),
+    skippedNames: result.skippedNames ?? [],
+  };
 }
 
 export async function deleteRosterSchedule(scheduleId: string): Promise<void> {

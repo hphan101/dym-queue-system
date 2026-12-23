@@ -106,7 +106,8 @@ test('daily campaign statistics count registrations by type and retain the exact
 test('Setup is supported by template selection, create, clone and the database type constraint', async () => {
   const writes = [];
   const query = { insert(value) { writes.push(value); return this; }, select() { return this; }, async single() { return { data: { id: 'setup', ...writes.at(-1) } }; } };
-  const api = service({ from: () => query });
+  const rpc = async (_name, { p_schedule }) => { writes.push(p_schedule); return { data: { schedule: p_schedule, insertedAssignments: [] } }; };
+  const api = service({ from: () => query, rpc });
   assert.deepEqual(api.CAMPAIGN_POSITION_TEMPLATES.setup, []);
   assert.equal(api.SCHEDULE_TYPE_LABELS.setup, 'Onsite set-up');
   const input = { schedule_type: 'setup', branch_code: 'q1', schedule_date: '2026-11-01', campaign_code: 'SETUP-01', company_name: 'DYM', contact_person: '', company_address: '', notes: '', position_list: [] };
@@ -248,7 +249,8 @@ test('campaign creation, editing and cloning retain sales and departure fields w
     eq() { return this; }, select() { return this; },
     async single() { return { data: { id: 'campaign', ...writes.at(-1) } }; },
   };
-  const api = service({ from: () => query });
+  const rpc = async (_name, { p_schedule }) => { writes.push(p_schedule); return { data: { schedule: p_schedule, insertedAssignments: [] } }; };
+  const api = service({ from: () => query, rpc });
   const input = { schedule_type: 'onsite_exam', branch_code: 'q7', schedule_date: '2026-11-04', campaign_code: 'DOAN-001', company_name: 'Công ty A', contact_person: 'Người phụ trách', company_address: 'Địa chỉ khám', notes: '', sales_person: ' Sales A ', departure_address: ' Phòng khám D7 ' };
   await api.saveOnsiteSchedule(input);
   await api.saveOnsiteSchedule({ ...input, id: 'existing' });

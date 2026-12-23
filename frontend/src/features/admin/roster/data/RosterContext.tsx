@@ -740,7 +740,7 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
             setAssignments((prev) => [...prev, ...res.insertedAssignments]);
           }
         }
-        return res.schedule;
+        return res;
       } finally {
         setIsMutating(false);
       }

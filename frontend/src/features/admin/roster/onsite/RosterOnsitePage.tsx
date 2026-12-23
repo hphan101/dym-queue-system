@@ -225,6 +225,10 @@ export function RosterOnsitePage({
   const [createSetupTogether, setCreateSetupTogether] = useState(false);
   const [setupDates, setSetupDates] = useState<string[]>([]);
   const [setupPositions, setSetupPositions] = useState<string[]>([]);
+  const [cloneSkipped, setCloneSkipped] = useState<{
+    campaignId: string;
+    names: string[];
+  } | null>(null);
   useRosterDeepLink('roster-onsite', (link) => {
     setSelectedDate(link.date);
     setSelectedMonth(link.date.slice(0, 7));
@@ -520,8 +524,14 @@ export function RosterOnsitePage({
 
   // Campaign Modal handlers (Create / Edit / Clone)
   const buildNextCampaignCode = (dateStr: string) => {
-    const randomSuffix = String(allOnsiteCampaigns.length + 1).padStart(3, '0');
-    return `DOAN-${dateStr.replace(/-/g, '')}-${randomSuffix}`;
+    // Highest number in use + 1: counting campaigns would reuse a number after a deletion.
+    const lastNumber = Math.max(
+      0,
+      ...allOnsiteCampaigns.map((c) =>
+        Number(/^DOAN-\d{8}-(\d+)/i.exec(c.campaign_code ?? '')?.[1] ?? 0),
+      ),
+    );
+    return `DOAN-${dateStr.replace(/-/g, '')}-${String(lastNumber + 1).padStart(3, '0')}`;
   };
 
   const weekHref = () => rosterViewHref('roster-onsite', { branch: selectedBranch, date: weekDate }, 'week');
@@ -671,13 +681,18 @@ export function RosterOnsitePage({
         const sourceAssigns = assignments.filter(
           (a) => a.schedule_id === cloneSourceCampaign.id,
         );
-        const cloned = await cloneCampaign(
+        const { schedule: cloned, skippedNames } = await cloneCampaign(
           campaignForm,
           sourceAssigns,
           copyAssignmentsOnClone,
         );
-        setSelectedCampaignId(cloned.id);
+        openCampaign(cloned);
         setIsCampaignModalOpen(false);
+        setCloneSkipped(
+          skippedNames.length
+            ? { campaignId: cloned.id, names: skippedNames }
+            : null,
+        );
         showNotice(
           `Đã nhân bản đoàn khám "${cloned.company_name}" (${cloned.campaign_code}).`,
         );
@@ -728,7 +743,7 @@ export function RosterOnsitePage({
       }
 
       const saved = await upsertCampaign(payload);
-      setSelectedCampaignId(saved.id);
+      openCampaign(saved);
       setIsCampaignModalOpen(false);
       showNotice(
         campaignForm.id
@@ -1097,6 +1112,25 @@ export function RosterOnsitePage({
               />
               </div>
             </div>
+
+            {cloneSkipped && cloneSkipped.campaignId === selectedCampaign?.id && (
+              <Alert variant="destructive">
+                <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    Chưa sao chép {cloneSkipped.names.length} người vì bận hoặc
+                    ngừng hoạt động: {cloneSkipped.names.join(', ')}.
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCloneSkipped(null)}
+                  >
+                    Đã hiểu
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            )}
 
             {/* Master-Detail Split Layout */}
             <div className="dym-roster-split-layout">

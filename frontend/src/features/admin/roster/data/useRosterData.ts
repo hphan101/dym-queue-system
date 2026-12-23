@@ -108,7 +108,7 @@ export interface RosterContextValue {
     input: OnsiteScheduleInput,
     sourceAssignments: RosterAssignment[],
     copyAssignments: boolean,
-  ) => Promise<RosterSchedule>;
+  ) => Promise<{ schedule: RosterSchedule; skippedNames: string[] }>;
   upsertCampaignAssignment: (
     input: RosterAssignmentInput,
   ) => Promise<RosterAssignment>;
