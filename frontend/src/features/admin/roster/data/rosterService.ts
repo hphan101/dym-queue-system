@@ -218,6 +218,13 @@ export function formatCurrencyInput(amount: number): string {
   return numberFormatter.format(safeAmount);
 }
 
+/** Day rate as shown to staff; full-time people have none. */
+export function formatDayRate(
+  person: Pick<MedicalPersonnel, 'fixed_cost' | 'is_full_time'>,
+): string {
+  return person.is_full_time ? 'Full time' : formatVndCurrency(person.fixed_cost);
+}
+
 export function parseCurrencyInput(raw: string): number {
   const digitsOnly = raw.replace(/\D/g, '');
   if (!digitsOnly) return 0;
@@ -357,7 +364,7 @@ function normalizeRosterAssignment(row: RosterAssignment): RosterAssignment {
 // identity_number and practicing_certificate are not readable by column; they come from
 // get_personnel_identity, which returns rows only for the personnel permission.
 const PERSONNEL_COLUMNS =
-  'id, personnel_code, full_name, role_type, phone_number, email, fixed_cost, is_active, created_at, updated_at, specialties';
+  'id, personnel_code, full_name, role_type, phone_number, email, fixed_cost, is_full_time, is_active, created_at, updated_at, specialties';
 
 export async function fetchMedicalPersonnel(): Promise<MedicalPersonnel[]> {
   const [personnelRes, assignRefsRes, identityRes] = await Promise.all([
@@ -421,7 +428,8 @@ export async function saveMedicalPersonnel(
     role_type: input.role_type,
     phone_number: input.phone_number.trim(),
     email: input.email.trim(),
-    fixed_cost: toCost(input.fixed_cost),
+    fixed_cost: input.is_full_time ? 0 : toCost(input.fixed_cost),
+    is_full_time: input.is_full_time ?? false,
     is_active: input.is_active ?? true,
     updated_at: new Date().toISOString(),
   };
@@ -493,7 +501,8 @@ export async function bulkImportMedicalPersonnel(
     role_type: item.role_type,
     phone_number: item.phone_number.trim(),
     email: item.email.trim(),
-    fixed_cost: toCost(item.fixed_cost),
+    fixed_cost: item.is_full_time ? 0 : toCost(item.fixed_cost),
+    is_full_time: item.is_full_time ?? false,
     is_active: item.is_active ?? true,
     updated_at: nowIso,
   }));
@@ -1178,6 +1187,26 @@ export async function saveClinicRoomOrder(
   const schedule = await ensureInsiteSchedule(branch, date);
   // The schedule's position list stores stable room keys, keeping order local to this date.
   await updateCampaignPositionList(schedule.id, roomKeys, 'manual');
+}
+
+export async function saveClinicRoomNote(
+  branch: BranchCode,
+  date: string,
+  roomKey: string,
+  note: string,
+): Promise<void> {
+  const schedule = await ensureInsiteSchedule(branch, date);
+  const { error } = await supabase.rpc('save_clinic_room_note', {
+    p_schedule_id: schedule.id,
+    p_room_key: roomKey,
+    p_note: note,
+  });
+  if (!error) return;
+  throw new Error(
+    error.message.includes('ROSTER_HISTORY_LOCKED')
+      ? 'Lịch ngày này đã khóa, không thể sửa ghi chú.'
+      : 'Không thể lưu ghi chú. Vui lòng thử lại.',
+  );
 }
 
 export async function renameCampaignPosition(

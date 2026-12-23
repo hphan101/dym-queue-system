@@ -15,6 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { BranchCode } from '@/types/domain';
 import {
+  formatDayRate,
   formatVndCurrency,
   ROSTER_BRANCH_LABELS,
   type PersonnelRoleType,
@@ -379,7 +380,7 @@ export function RosterSettlementPage({
                         <PersonnelRoleBadge role={person.role_type} compact />
                       </td>
                       <td className="is-right dym-roster-tabular text-muted-foreground">
-                        {formatVndCurrency(person.fixed_cost)}
+                        {formatDayRate(person)}
                       </td>
                       <td className="is-center dym-roster-tabular text-xs">
                         <div className="flex flex-col gap-1"><span>{row.insiteCount} ca phòng khám</span><span>{row.onsiteCount} ca ngoại viện</span></div>

@@ -20,6 +20,7 @@ export interface MedicalPersonnel {
   phone_number: string;
   email: string;
   fixed_cost: number;
+  is_full_time: boolean;
   is_active: boolean;
   assignment_count?: number;
   created_at: string;
@@ -37,6 +38,7 @@ export interface MedicalPersonnelInput {
   phone_number: string;
   email: string;
   fixed_cost: number;
+  is_full_time?: boolean;
   is_active?: boolean;
 }
 
@@ -83,6 +85,8 @@ export interface RosterSchedule {
   notes: string;
   default_allowance: number;
   position_list: string[];
+  /** Clinic day notes, keyed like position_list. */
+  room_notes?: Record<string, string>;
   created_at: string;
   updated_at: string;
 }

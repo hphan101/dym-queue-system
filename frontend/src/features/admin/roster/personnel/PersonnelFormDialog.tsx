@@ -300,7 +300,23 @@ export function PersonnelFormDialog({
                 />
               </Field>
 
-              <Field className="sm:col-span-2">
+              <Field orientation="horizontal" className="sm:col-span-2">
+                <Checkbox
+                  id="person-full-time"
+                  checked={form.is_full_time ?? false}
+                  onCheckedChange={(checked) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      is_full_time: checked === true,
+                    }))
+                  }
+                />
+                <FieldLabel htmlFor="person-full-time">
+                  Nhân sự full time
+                </FieldLabel>
+              </Field>
+
+              {!form.is_full_time && <Field className="sm:col-span-2">
                 <FieldLabel htmlFor="person-cost-input">
                   Lương / ngày (VNĐ) <span className="text-destructive">*</span>
                 </FieldLabel>
@@ -320,7 +336,7 @@ export function PersonnelFormDialog({
                   }
                   className="text-right tabular-nums"
                 />
-              </Field>
+              </Field>}
             </FieldGroup>
           </fieldset>
         </div>

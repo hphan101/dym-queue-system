@@ -25,7 +25,7 @@ import { cn } from '@/lib/utils';
 import { queryClient } from '@/lib/queryClient';
 import {
   formatCurrencyInput,
-  formatNumberPlain,
+  formatDayRate,
   formatVndCurrency,
   parseCurrencyInput,
   ROLE_DOT_CLASS,
@@ -727,7 +727,7 @@ export function RosterAssignmentCell({
                               )}
                               {showCosts && (
                                 <span className="dym-assignment-person-cost dym-roster-tabular text-muted-foreground">
-                                  {formatNumberPlain(person.fixed_cost)} ₫
+                                  {formatDayRate(person)}
                                 </span>
                               )}
                               {isSelected && (

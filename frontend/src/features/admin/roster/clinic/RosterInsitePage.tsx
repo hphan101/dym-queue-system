@@ -17,6 +17,8 @@ import {
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { Badge } from '@/components/ui/badge';
+import { useStaffPermissions } from '../../shared/useStaffPermissions';
+import { ClinicRoomNote } from './ClinicRoomNote';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { PermissionButton as Button } from '@/features/admin/shared/PermissionButton';
@@ -60,6 +62,7 @@ import {
   getCountedProvisionalCost,
   isRosterDateLocked,
   updateClinicRoom,
+  saveClinicRoomNote,
   saveClinicRoomOrder,
   ROSTER_BRANCH_LABELS,
   shiftIsoDate,
@@ -146,6 +149,7 @@ export function RosterInsitePage({
     removeAssignment,
   } = useRosterData();
 
+  const { can } = useStaffPermissions();
   const today = rosterToday || getTodayInVietnam();
   const historyLocked = isRosterDateLocked(selectedDate, today, canEditHistory);
   const [view, setView] = useState<'week' | 'day'>('week');
@@ -989,6 +993,7 @@ export function RosterInsitePage({
                         <span className="sr-only">Đổi thứ tự phòng</span>
                       </th>
                       <th className="w-56 sm:w-64">Phòng</th>
+                      <th className="w-52">Ghi chú</th>
                       <th scope="col" aria-label="Giờ trực">
                         <div className="dym-assignment-timeline">
                           <AssignmentTimelineScale />
@@ -1004,6 +1009,9 @@ export function RosterInsitePage({
                           <td className="dym-position-handle-cell" />
                           <td>
                             <Skeleton className="h-4 w-32" />
+                          </td>
+                          <td>
+                            <Skeleton className="h-4 w-24" />
                           </td>
                           <td>
                             <div className="flex items-center gap-2">
@@ -1162,6 +1170,30 @@ export function RosterInsitePage({
                                 </div>
                               </td>
 
+                              <td className="w-52 min-w-52 align-middle">
+                                <ClinicRoomNote
+                                  key={`${selectedBranch}:${selectedDate}`}
+                                  roomName={roomRow.roomName}
+                                  value={
+                                    currentInsiteSchedule?.room_notes?.[
+                                      roomRow.key
+                                    ] ?? ''
+                                  }
+                                  readOnly={
+                                    historyLocked || !can('clinic', 'update')
+                                  }
+                                  onSave={async (note) => {
+                                    await saveClinicRoomNote(
+                                      selectedBranch,
+                                      selectedDate,
+                                      roomRow.key,
+                                      note,
+                                    );
+                                    await reloadAll(false);
+                                  }}
+                                />
+                              </td>
+
                               <td className="align-middle">
                                 <RosterAssignmentCell
                                   timedShifts
@@ -1229,7 +1261,7 @@ export function RosterInsitePage({
 
                         {/* Dashed Bottom Row: "+ Thêm phòng cho ngày này" */}
                         <tr className="bg-muted/10">
-                          <td colSpan={4} className="py-2.5">
+                          <td colSpan={5} className="py-2.5">
                             {isAddingDailyRoom && !historyLocked ? (
                               <form
                                 onSubmit={(e) =>
@@ -1299,7 +1331,7 @@ export function RosterInsitePage({
                     <tfoot>
                       <tr>
                         <td
-                          colSpan={2}
+                          colSpan={3}
                           className="text-[13px] text-muted-foreground"
                         >
                           <div className="flex flex-col gap-0.5">

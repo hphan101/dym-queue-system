@@ -67,6 +67,21 @@ test('legacy Excel import preserves saved identity fields; blank new columns exp
   assert.equal(updated.practicing_certificate, '');
 });
 
+test('full-time staff import without a day rate, everyone else still needs one', () => {
+  const row = (rate) => ['BS-001', 'An', '', '', '', '', rate, 'BS'];
+  const read = (rate, list) => { const [r] = parseRows([row(rate)], list); return [r.is_full_time, r.fixed_cost, r.error === null]; };
+  for (const text of ['Full time', 'fulltime', 'FULL-TIME']) assert.deepEqual(read(text), [true, 0, true]);
+  assert.deepEqual(read(''), [false, 0, false]);
+  const tick = (rate, mark, list) => { const [r] = parseRows([[...row(rate), mark]], list); return [r.is_full_time, r.error === null]; };
+  for (const mark of ['x', 'X', '1', 'TRUE', 'Có', '✓']) assert.deepEqual(tick('', mark), [true, true], mark);
+  for (const mark of ['', '0', 'FALSE', 'Không']) assert.deepEqual(tick('', mark), [false, false], mark);
+  assert.deepEqual(tick('1.500.000', ''), [false, true]);
+  const saved = [{ personnel_code: 'BS-001', full_name: 'An', phone_number: '', role_type: 'doctor', is_full_time: true }];
+  assert.deepEqual(tick('', 'FALSE', saved), [false, false]);
+  assert.deepEqual(read('', saved), [true, 0, true]);
+  assert.deepEqual(read('1.500.000', saved), [false, 1500000, true]);
+});
+
 test('personnel CRUD persists trimmed identifiers and rejects malformed identity numbers before writing', async () => {
   const writes = [];
   const query = {
@@ -91,6 +106,11 @@ test('personnel CRUD persists trimmed identifiers and rejects malformed identity
     assert.equal(payload.practicing_certificate, 'CCHN-123');
   }
   for (const payload of [created, updated, imported]) assert.equal(payload.fixed_cost, 1500000);
+  const count = writes.length;
+  await service.saveMedicalPersonnel({ ...input, is_full_time: true });
+  await service.bulkImportMedicalPersonnel([{ ...input, is_full_time: true }]);
+  for (const payload of [writes[count], writes[count + 1]]) assert.deepEqual([payload.is_full_time, payload.fixed_cost], [true, 0]);
+  writes.length = count;
   assert.equal('identity_number' in imported || 'practicing_certificate' in imported, false);
   await assert.rejects(service.saveMedicalPersonnel({ ...input, identity_number: '123' }), /12/);
   await assert.rejects(service.bulkImportMedicalPersonnel([{ ...input, practicing_certificate: 'x'.repeat(101) }]), /100/);
@@ -108,7 +128,7 @@ test('downloaded Excel template matches the new import order and keeps CCCD as t
   new Function('exports', 'triggerXlsxDownload', ...Object.keys(xlsx), compile(functions.map((node) => node.getText(ast)).join('\n') + '\nexportPersonnelTemplateExcel();'))(
     {}, (sheets) => { sheet = sheets[0].xml; }, ...Object.values(xlsx),
   );
-  const expected = ['Staff ID', 'Tên', 'CCCD', 'Số CCHN', 'SĐT', 'Email', 'Lương / ngày (VNĐ)', 'Phân loại (BS / DD / KTV / CTV)'];
+  const expected = ['Staff ID', 'Tên', 'CCCD', 'Số CCHN', 'SĐT', 'Email', 'Lương / ngày (VNĐ)', 'Phân loại (BS / DD / KTV / CTV)', 'Full time (đánh x)'];
   let previous = -1;
   for (const label of expected) {
     const index = sheet.indexOf(label);
@@ -116,6 +136,7 @@ test('downloaded Excel template matches the new import order and keeps CCCD as t
     previous = index;
   }
   assert.match(sheet, /<c r="C2"[^>]*t="inlineStr"[^>]*>.*?001090000001/);
+  assert.match(sheet, /<c r="I3"[^>]*>.*?>x</);
   assert.match(sheet, /<c r="G2"[^>]*><v>1500000<\/v>/);
 });
 

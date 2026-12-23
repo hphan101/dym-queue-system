@@ -581,7 +581,9 @@ export function exportMonthlyPersonnelCostExcel({
         { val: ROLE_SHORT_LABELS[entry.person.role_type], styleId: 3 },
         { val: entry.person.phone_number || '—', styleId: 3 },
         { val: entry.person.email || '—', styleId: 2 },
-        { val: entry.person.fixed_cost, styleId: 4, isNum: true },
+        entry.person.is_full_time
+          ? { val: 'Full time', styleId: 3 }
+          : { val: entry.person.fixed_cost, styleId: 4, isNum: true },
         { val: entry.shiftCount, styleId: 3, isNum: true },
         { val: `${entry.insiteCount} / ${entry.onsiteCount}`, styleId: 3 },
         { val: entry.totalBase, styleId: 4, isNum: true },
@@ -762,7 +764,7 @@ export function exportMonthlyPersonnelCostExcel({
  * 3. Xuất File Mẫu Excel Nhập Danh Mục Nhân Sự Y Tế
  */
 export function exportPersonnelTemplateExcel(): void {
-  const colWidths = [16, 28, 20, 26, 18, 30, 24, 32];
+  const colWidths = [16, 28, 20, 26, 18, 30, 24, 32, 20];
   const colsXml = colWidths
     .map(
       (w, idx) =>
@@ -779,6 +781,7 @@ export function exportPersonnelTemplateExcel(): void {
     'Email',
     'Lương / ngày (VNĐ)',
     'Phân loại (BS / DD / KTV / CTV)',
+    'Full time (đánh x)',
   ];
   const sampleRows = [
     [
@@ -798,8 +801,9 @@ export function exportPersonnelTemplateExcel(): void {
       '',
       '0902345678',
       'binh.tran@dymmedical.vn',
-      700000,
+      '',
       'DD',
+      'x',
     ],
     [
       'KTV-001',
@@ -832,7 +836,7 @@ export function exportPersonnelTemplateExcel(): void {
         row.map((cell, idx) => ({
           val: cell,
           styleId:
-            typeof cell === 'number' ? 4 : idx === 0 || idx === 7 ? 3 : 2,
+            typeof cell === 'number' ? 4 : idx === 0 || idx >= 7 ? 3 : 2,
           isNum: typeof cell === 'number',
         })),
       ),
@@ -843,6 +847,7 @@ export function exportPersonnelTemplateExcel(): void {
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <cols>${colsXml}</cols>
   <sheetData>${rowsXml.join('')}</sheetData>
+  <dataValidations count="1"><dataValidation type="list" allowBlank="1" sqref="I2:I1000"><formula1>"x"</formula1></dataValidation></dataValidations>
 </worksheet>`;
 
   triggerXlsxDownload(

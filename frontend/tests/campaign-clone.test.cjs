@@ -72,3 +72,14 @@ test('renaming a position to an existing name is refused before anything is writ
   // Changing only the letter case of the same position is still a rename.
   await assert.rejects(api.renameCampaignPosition('id', 'Lễ tân', 'LỄ TÂN', ['Lễ tân']), /unexpected write/);
 });
+
+test('staff can read the full-time flag, and full-time people never carry a day rate', async () => {
+  const db = await migratedDatabase();
+  try {
+    await db.exec("select set_config('request.role','service_role',false)");
+    await db.query("insert into public.medical_personnel(personnel_code,full_name,role_type,is_full_time) values('FT','Full','nurse',true)");
+    await assert.rejects(db.query("update public.medical_personnel set fixed_cost=1 where personnel_code='FT'"), { code: '23514' });
+    await db.exec('set role authenticated');
+    await db.query('select is_full_time from public.medical_personnel');
+  } finally { await db.close(); }
+});
