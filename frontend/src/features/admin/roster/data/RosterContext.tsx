@@ -17,6 +17,7 @@ import {
   deactivateClinicRoomFromDate,
   deleteOrArchiveMedicalPersonnel,
   deleteRosterAssignment,
+  deleteClinicShiftFrom,
   deleteRosterSchedule,
   duplicateOnsiteCampaign,
   ensureInsiteSchedule,
@@ -28,6 +29,7 @@ import {
   removeCampaignPositionAndAssignments,
   removeTemporaryDailyRoom,
   renameCampaignPosition,
+  repeatClinicShift,
   saveMedicalPersonnel,
   saveOnsiteSchedule,
   saveRosterAssignment,
@@ -43,6 +45,7 @@ import {
   type MedicalPersonnel,
   type MedicalPersonnelInput,
   type OnsiteScheduleInput,
+  type RepeatShiftInput,
   type RosterAssignment,
   type RosterAssignmentInput,
   type RosterSchedule,
@@ -126,20 +129,13 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!successBanner) return;
+    // Long messages list skipped dates or people, so they stay until dismissed, like errors.
+    if (!successBanner || successBanner.length > 90) return;
     const timer = window.setTimeout(() => {
       setSuccessBanner(null);
     }, 3000);
     return () => window.clearTimeout(timer);
   }, [successBanner, bannerTick]);
-
-  useEffect(() => {
-    if (!errorBanner) return;
-    const timer = window.setTimeout(() => {
-      setErrorBanner(null);
-    }, 3000);
-    return () => window.clearTimeout(timer);
-  }, [errorBanner, bannerTick]);
 
   // Only the newest load may write state, so a slow answer for an earlier month cannot overwrite the current one.
   const loadSeq = useRef(0);
@@ -462,6 +458,34 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
       }
     },
     [schedules],
+  );
+
+  const repeatInsiteShift = useCallback(
+    async (input: RepeatShiftInput) => {
+      setIsMutating(true);
+      try {
+        const result = await repeatClinicShift(input);
+        await reloadAll(false);
+        return result;
+      } finally {
+        setIsMutating(false);
+      }
+    },
+    [reloadAll],
+  );
+
+  const removeInsiteShiftFrom = useCallback(
+    async (assignmentId: string) => {
+      setIsMutating(true);
+      try {
+        const removed = await deleteClinicShiftFrom(assignmentId);
+        await reloadAll(false);
+        return removed;
+      } finally {
+        setIsMutating(false);
+      }
+    },
+    [reloadAll],
   );
 
   const copyInsiteFromYesterday = useCallback(
@@ -925,6 +949,8 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
       restoreHiddenRoomForDate,
       restoreAllHiddenRoomsForDate,
       upsertInsiteAssignment,
+      repeatInsiteShift,
+      removeInsiteShiftFrom,
       copyInsiteFromYesterday,
       upsertCampaign,
       createCampaigns,
@@ -974,6 +1000,8 @@ export function RosterDataProvider({ children }: { children: ReactNode }) {
       restoreHiddenRoomForDate,
       restoreAllHiddenRoomsForDate,
       upsertInsiteAssignment,
+      repeatInsiteShift,
+      removeInsiteShiftFrom,
       copyInsiteFromYesterday,
       upsertCampaign,
       createCampaigns,

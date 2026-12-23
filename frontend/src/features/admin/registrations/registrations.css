@@ -38,7 +38,7 @@
   .dym-registrations-page :is(.dym-registration-print-filter, .dym-registration-company-filter),
   .dym-registration-search { flex-basis: 100%; width: 100%; }
 }
-.dym-registrations-page .dym-table-precision { min-width: 1440px; }
+.dym-registrations-page .dym-table-precision { min-width: 1580px; }
 .dym-registrations-page .dym-table-precision th { white-space: nowrap; }
 .dym-registrations-page .dym-table-precision td { padding: 16px; }
 @media (min-width: 64rem) and (min-height: 36rem) {

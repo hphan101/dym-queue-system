@@ -122,6 +122,7 @@ export function PersonnelFormDialog({
                   autoCorrect="off"
                   spellCheck={false}
                   aria-invalid={Boolean(duplicateCodePerson)}
+                  maxLength={50}
                   value={form.personnel_code}
                   onChange={(e) =>
                     setForm((prev) => ({
@@ -153,6 +154,7 @@ export function PersonnelFormDialog({
                   type="text"
                   required
                   autoFocus
+                  maxLength={200}
                   value={form.full_name}
                   onChange={(e) =>
                     setForm((prev) => ({

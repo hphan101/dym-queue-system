@@ -122,6 +122,7 @@ export function CampaignFormDialog({
                 autoCapitalize="characters"
                 autoCorrect="off"
                 spellCheck={false}
+                maxLength={80}
                 value={campaignForm.campaign_code}
                 onChange={(e) =>
                   setCampaignForm((prev) => ({
@@ -292,6 +293,7 @@ export function CampaignFormDialog({
                   campaignForm.schedule_type === 'setup' &&
                   Boolean(campaignForm.setup_onsite_ids?.length)
                 }
+                maxLength={300}
                 value={campaignForm.company_name}
                 onChange={(e) =>
                   setCampaignForm((prev) => ({
@@ -318,6 +320,7 @@ export function CampaignFormDialog({
               <Input
                 id="camp-contact-input"
                 type="text"
+                maxLength={300}
                 value={campaignForm.contact_person}
                 onChange={(e) =>
                   setCampaignForm((prev) => ({
@@ -410,6 +413,7 @@ export function CampaignFormDialog({
               <Input
                 id="camp-address-input"
                 type="text"
+                maxLength={1000}
                 value={campaignForm.company_address}
                 onChange={(e) =>
                   setCampaignForm((prev) => ({
@@ -431,6 +435,7 @@ export function CampaignFormDialog({
               <Input
                 id="camp-notes-input"
                 type="text"
+                maxLength={2000}
                 value={campaignForm.notes}
                 onChange={(e) =>
                   setCampaignForm((prev) => ({

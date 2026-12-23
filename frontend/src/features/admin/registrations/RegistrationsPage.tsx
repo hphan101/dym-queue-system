@@ -80,6 +80,7 @@ import {
 } from '../shared/CustomerNoticeModal';
 import { RealtimeConnectionAlert } from '../shared/RealtimeConnectionAlert';
 import { affectsQueueDate, queueRealtimeTopic } from '../shared/queueRealtime';
+import { CheckupReasonDialog } from './CheckupReasonDialog';
 import { RegistrationDetailModal } from './RegistrationDetailModal';
 import { RegistrationsTable } from './RegistrationsTable';
 import { fetchReceptionNoteLocks, receptionNoteLocksEnabled } from './receptionNotes';
@@ -125,6 +126,7 @@ export function RegistrationsPage({
   const [selectedRow, setSelectedRow] = useState<RegistrationDetails | null>(
     null,
   );
+  const [reasonRowId, setReasonRowId] = useState<string | null>(null);
   const [printModalRow, setPrintModalRow] =
     useState<RegistrationDetails | null>(null);
   const [consentModalRow, setConsentModalRow] =
@@ -581,6 +583,14 @@ export function RegistrationsPage({
     return () => observer.disconnect();
   }, [showBulkToolbar]);
 
+  const reasonRow = rows.find((row) => row.id === reasonRowId);
+  const handleRowUpdated = (updated: RegistrationDetails) => {
+    queryClient.setQueryData<RegistrationDetails[]>(['registrationDetails', branch, date],
+      (current) => current?.map((row) => (row.id === updated.id ? updated : row)));
+    void queryClient.invalidateQueries({ queryKey: ['dashboardQueue', branch, date] });
+    void queryClient.invalidateQueries({ queryKey: ['registrationDetails', branch, date] });
+  };
+
   const registrationsTable = useMemo(
     () => (
       <RegistrationsTable
@@ -606,6 +616,7 @@ export function RegistrationsPage({
         onSelectRow={setSelectedRow}
         onPrintRow={setPrintModalRow}
         onPrintConsentRow={setConsentModalRow}
+        onChangeReason={(row) => setReasonRowId(row.id)}
       />
     ),
     [branch, checkedIds, date, deferredQuery, filteredRows, handleNoteEditingChange, isActiveTab, lockedNoteIds, queryClient, refetchRegistrations, refreshNoteLocks, toggleChecked],
@@ -1281,19 +1292,7 @@ export function RegistrationsPage({
                 ? { ...row, tt25_data: { ...row.tt25_data, medicalHistory } } : row));
             void queryClient.invalidateQueries({ queryKey: ['registrationDetails', branch, date] });
           }}
-          onUpdated={(updated) => {
-            queryClient.setQueryData<RegistrationDetails[]>(
-              ['registrationDetails', branch, date],
-              (current) =>
-                current?.map((row) => (row.id === updated.id ? updated : row)),
-            );
-            void queryClient.invalidateQueries({
-              queryKey: ['dashboardQueue', branch, date],
-            });
-            void queryClient.invalidateQueries({
-              queryKey: ['registrationDetails', branch, date],
-            });
-          }}
+          onUpdated={handleRowUpdated}
           onPrint={(row) => {
             setPrintModalRow(row);
           }}
@@ -1301,6 +1300,15 @@ export function RegistrationsPage({
             setConsentModalRow(row);
           }}
         />
+
+        {reasonRow && (
+          <CheckupReasonDialog
+            key={reasonRow.id}
+            row={reasonRow}
+            onClose={() => setReasonRowId(null)}
+            onUpdated={handleRowUpdated}
+          />
+        )}
 
         {/* TT25 Print Preview Modal */}
         {printModalRow && printModalData && (

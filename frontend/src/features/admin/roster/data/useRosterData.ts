@@ -5,6 +5,8 @@ import type {
   MedicalPersonnel,
   MedicalPersonnelInput,
   OnsiteScheduleInput,
+  RepeatShiftInput,
+  RepeatShiftResult,
   RosterAssignment,
   RosterAssignmentInput,
   RosterSchedule,
@@ -67,6 +69,8 @@ export interface RosterContextValue {
     date: string,
     input: Omit<RosterAssignmentInput, 'schedule_id'>,
   ) => Promise<RosterAssignment>;
+  repeatInsiteShift: (input: RepeatShiftInput) => Promise<RepeatShiftResult>;
+  removeInsiteShiftFrom: (assignmentId: string) => Promise<number>;
   copyInsiteFromYesterday: (
     branch: 'q1' | 'q7',
     targetDate: string,

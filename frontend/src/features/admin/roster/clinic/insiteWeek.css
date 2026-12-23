@@ -228,8 +228,7 @@
 }
 .dym-week-assignment {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
   padding: 6px;
   width: 100%;
   min-width: 0;
@@ -237,16 +236,12 @@
   line-height: 18px;
 }
 .dym-week-person {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-size: 12px;
   font-weight: 600;
 }
 .dym-week-time {
-  flex-shrink: 0;
-  margin-inline-start: auto;
   white-space: nowrap;
   font-size: 11px;
   font-variant-numeric: tabular-nums;

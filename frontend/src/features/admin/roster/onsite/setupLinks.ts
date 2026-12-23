@@ -25,7 +25,8 @@ export function setupCaption(schedule: RosterSchedule): string {
   const dates = [...new Set(targets.map((item) => item.schedule_date))]
     .sort()
     .map((date) => date.split('-').reverse().join('/'));
-  return `Thuộc đoàn khám ${targets[0].company_name || targets[0].campaign_code || 'Onsite HC'} · Ngày khám ${dates.join(', ')}`;
+  const days = dates.length > 3 ? `${dates[0]}–${dates[dates.length - 1]} (${dates.length} ngày)` : dates.join(', ');
+  return `Thuộc đoàn khám ${targets[0].company_name || targets[0].campaign_code || 'Onsite HC'} · Ngày khám ${days}`;
 }
 
 export async function fetchHcChoices(

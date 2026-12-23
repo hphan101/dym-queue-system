@@ -29,9 +29,18 @@ test('shared number formatting preserves rounding, invalid values and empty nonp
   for (const amount of [0, -0, -0.2, -1.5, 0.4, 0.5, 1234567.8, NaN, Infinity, -Infinity]) {
     const safeAmount = Number.isFinite(amount) ? Math.round(amount) : 0;
     assert.equal(api.formatNumberPlain(amount), formatter.format(safeAmount));
-    assert.equal(api.formatVndCurrency(amount), formatter.format(safeAmount) + ' ₫');
+    assert.equal(api.formatVndCurrency(amount), formatter.format(safeAmount) + '\u00a0₫');
     assert.equal(api.formatCurrencyInput(amount), safeAmount <= 0 ? '' : formatter.format(safeAmount));
   }
+});
+
+test('people who share a name are told apart by staff code', () => {
+  const { formatPersonName } = service();
+  const people = [['1', 'Nguyễn Văn An', 'NV01'], ['2', 'nguyễn văn an ', 'NV02'], ['3', 'Lê Bình', 'NV03']]
+    .map(([id, full_name, personnel_code]) => ({ id, full_name, personnel_code }));
+  const map = new Map(people.map((person) => [person.id, person]));
+  assert.equal(formatPersonName(people[0], map), 'Nguyễn Văn An (NV01)');
+  assert.equal(formatPersonName(people[2], map), 'Lê Bình');
 });
 
 test('clinic dragging saves only the selected daily schedule and propagates history-lock errors', async () => {

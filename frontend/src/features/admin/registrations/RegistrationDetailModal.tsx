@@ -33,9 +33,11 @@ import {
   type TT25MedicalHistory,
   getDefaultTargetPaymentByReason,
 } from '../../registration/tt25Types';
+import { getRegistrationCheckupReason } from './buildPrintData';
 import { usePrintStatus } from './usePrintStatus';
 import {
   type RegistrationEditableFields,
+  getCheckupReasonError,
   registrationEditSnapshot,
   saveRegistrationEdit,
 } from './registrationEdits';
@@ -99,13 +101,7 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
   const buildInitialForm = (row: RegistrationDetails): RegistrationEditableFields => {
     const ext = { ...row.tt25_data };
     delete ext.medicalHistory;
-    const defaultReason = row.company_name?.trim()
-      ? 'Khám sức khỏe định kỳ theo công ty'
-      : 'Khám sức khỏe cá nhân tự nguyện';
-    const resolvedReason =
-      ext.checkupReason && ext.checkupReason !== 'Khám sức khỏe tổng quát'
-        ? ext.checkupReason
-        : defaultReason;
+    const resolvedReason = getRegistrationCheckupReason(row);
 
     return {
       full_name: row.full_name || '',
@@ -245,6 +241,16 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
       });
       if (cccdErr) {
         setFormError(cccdErr);
+        return;
+      }
+    }
+
+    // Only a changed reason is checked, so older customers without a company can still be corrected.
+    const reason = form.tt25_data?.checkupReason ?? '';
+    if (reason !== getRegistrationCheckupReason(effectiveRow)) {
+      const reasonError = getCheckupReasonError(reason, form.company_name, form.phone_number);
+      if (reasonError) {
+        setFormError(reasonError);
         return;
       }
     }
@@ -848,6 +854,9 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
                       }));
                     }}
                   >
+                    {form.tt25_data?.checkupReason && !CHECKUP_REASONS.some((r) => r === form.tt25_data?.checkupReason) && (
+                      <option value={form.tt25_data.checkupReason}>{form.tt25_data.checkupReason}</option>
+                    )}
                     {CHECKUP_REASONS.map((r) => (
                       <option key={r} value={r}>
                         {r}
@@ -936,13 +945,7 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
                 <div className="dym-detail-item">
                   <span className="dym-detail-label">Lý do khám (Mục 12)</span>
                   <span className="dym-detail-value">
-                    {effectiveRow.tt25_data?.checkupReason &&
-                    effectiveRow.tt25_data.checkupReason !==
-                      'Khám sức khỏe tổng quát'
-                      ? effectiveRow.tt25_data.checkupReason
-                      : effectiveRow.company_name?.trim()
-                        ? 'Khám sức khỏe định kỳ theo công ty'
-                        : 'Khám sức khỏe cá nhân tự nguyện'}
+                    {getRegistrationCheckupReason(effectiveRow)}
                   </span>
                 </div>
                 <div className="dym-detail-item dym-detail-full-width">

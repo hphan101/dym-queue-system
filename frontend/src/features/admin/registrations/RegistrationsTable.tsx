@@ -1,3 +1,4 @@
+import { Pencil } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, type FC } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { PermissionButton as Button } from '@/features/admin/shared/PermissionButton';
@@ -5,6 +6,7 @@ import { formatQueueNumber } from '../../../lib/queueNumber';
 import { usePrintStatus, type getPrintStatusDisplay } from './usePrintStatus';
 import type { RegistrationDetails } from './types';
 import { getTT25PrintCopies, PREGNANCY_STATUS_LABELS } from '../../registration/tt25Types';
+import { getCheckupReasonLabel } from '../../registration/tt25Constants';
 import { getRegistrationCheckupReason } from './buildPrintData';
 import {
   calculateAge,
@@ -23,6 +25,7 @@ export interface RegistrationsTableProps {
   onSelectRow: (row: RegistrationDetails) => void;
   onPrintRow: (row: RegistrationDetails) => void;
   onPrintConsentRow?: (row: RegistrationDetails) => void;
+  onChangeReason: (row: RegistrationDetails) => void;
   checkedIds?: Set<string>;
   onToggleChecked?: (ids: string[], checked: boolean) => void;
   onNoteSaved: (id: string, note: string) => void;
@@ -37,6 +40,7 @@ interface RowActions {
   select: (row: RegistrationDetails) => void;
   print: (row: RegistrationDetails) => void;
   printConsent: (row: RegistrationDetails) => void;
+  changeReason: (row: RegistrationDetails) => void;
   toggle: (id: string, index: number, checked: boolean, shiftKey: boolean) => void;
   noteSaved: (id: string, note: string) => void;
   refreshNote: (id: string) => Promise<string>;
@@ -64,7 +68,9 @@ const RegistrationTableRow = memo(function RegistrationTableRow({
     row.first_called_at,
   );
   const age = calculateAge(row.birth_date);
-  const tt25Copies = getTT25PrintCopies({ checkupReason: getRegistrationCheckupReason(row) });
+  const checkupReason = getRegistrationCheckupReason(row);
+  const reasonLabel = getCheckupReasonLabel(checkupReason);
+  const tt25Copies = getTT25PrintCopies({ checkupReason });
   const isPregnant = row.gender === 'Nữ' && row.tt25_data?.pregnancyStatus === 'pregnant';
 
   return (
@@ -139,6 +145,21 @@ const RegistrationTableRow = memo(function RegistrationTableRow({
           onSaved={(note) => actions.noteSaved(row.id, note)}
           onRefreshNote={() => actions.refreshNote(row.id)}
         />
+      </td>
+
+      <td>
+        <Button permissionAction="update" permissionModule="registrations"
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="-ml-2 h-9 px-2 text-sm"
+          onClick={() => actions.changeReason(row)}
+          title={checkupReason}
+          aria-label={`Đổi hình thức khám của ${row.full_name}, hiện là ${reasonLabel}`}
+        >
+          {reasonLabel}
+          <Pencil className="text-muted-foreground" aria-hidden="true" />
+        </Button>
       </td>
 
       {/* Contact & ID */}
@@ -255,6 +276,7 @@ export const RegistrationsTable: FC<RegistrationsTableProps> = ({
   onSelectRow,
   onPrintRow,
   onPrintConsentRow,
+  onChangeReason,
   checkedIds,
   onToggleChecked,
   onNoteSaved,
@@ -272,14 +294,15 @@ export const RegistrationsTable: FC<RegistrationsTableProps> = ({
   const someChecked = isSelectable && rows.some((r) => checkedIds!.has(r.id));
 
   // The page passes new callbacks on every render; rows read the latest ones through this ref.
-  const latest = useRef({ rows, checkedIds, onSelectRow, onPrintRow, onPrintConsentRow, onToggleChecked, onNoteSaved, onRefreshNote, onNoteLocksChanged, onNoteEditingChange });
+  const latest = useRef({ rows, checkedIds, onSelectRow, onPrintRow, onPrintConsentRow, onChangeReason, onToggleChecked, onNoteSaved, onRefreshNote, onNoteLocksChanged, onNoteEditingChange });
   useEffect(() => {
-    latest.current = { rows, checkedIds, onSelectRow, onPrintRow, onPrintConsentRow, onToggleChecked, onNoteSaved, onRefreshNote, onNoteLocksChanged, onNoteEditingChange };
+    latest.current = { rows, checkedIds, onSelectRow, onPrintRow, onPrintConsentRow, onChangeReason, onToggleChecked, onNoteSaved, onRefreshNote, onNoteLocksChanged, onNoteEditingChange };
   });
   const actions = useMemo<RowActions>(() => ({
     select: (row) => latest.current.onSelectRow(row),
     print: (row) => latest.current.onPrintRow(row),
     printConsent: (row) => latest.current.onPrintConsentRow?.(row),
+    changeReason: (row) => latest.current.onChangeReason(row),
     toggle: (id, index, checked, shiftKey) => {
       const { rows: currentRows, checkedIds: currentChecked, onToggleChecked: toggle } = latest.current;
       if (!toggle) return;
@@ -322,6 +345,7 @@ export const RegistrationsTable: FC<RegistrationsTableProps> = ({
             <th scope="col">Số phiếu & giờ</th>
             <th scope="col">Tên khách hàng</th>
             <th scope="col">Ghi chú</th>
+            <th scope="col">Hình thức khám</th>
             <th scope="col">SĐT & CCCD</th>
             <th scope="col">Đơn vị & địa chỉ</th>
             <th scope="col">Trạng thái</th>

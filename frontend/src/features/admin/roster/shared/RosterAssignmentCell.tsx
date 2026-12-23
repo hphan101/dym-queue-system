@@ -26,6 +26,7 @@ import { queryClient } from '@/lib/queryClient';
 import {
   formatCurrencyInput,
   formatDayRate,
+  formatPersonName,
   formatVndCurrency,
   parseCurrencyInput,
   ROLE_DOT_CLASS,
@@ -40,8 +41,11 @@ import {
 } from '../data/rosterService';
 import { useRosterUnavailability } from '../data/rosterUnavailability';
 import { assignmentShiftsOverlap, calculateClinicShiftCost, CLINIC_SHIFT_DEFAULTS, formatAssignmentShift, formatShiftMinute, SHIFT_MINUTES } from '../data/shiftTime';
+import { RepeatShiftField } from './RepeatShiftField';
+import { defaultRepeatRule, getRepeatDates, type RepeatRule } from './repeatDates';
+import { normalizeSettlementSearch } from '../settlement/settlementSearch';
 import { RosterAssignmentHistory } from './RosterAssignmentHistory';
-import { AssignmentTimelineAddLabels, AssignmentTimelineScale, AssignmentTimelineTrack } from './AssignmentTimeline';
+import { AssignmentTimelineAddLabels, AssignmentTimelineTrack } from './AssignmentTimeline';
 import './assignmentPopover.css';
 
 export interface RosterAssignmentDraft {
@@ -55,12 +59,17 @@ export interface RosterAssignmentDraft {
   baseCostSnapshot: number;
   allowanceCost: number;
   note: string;
+  /** Later dates that get the same shift. */
+  repeatDates: string[];
   conflictAssignment: RosterAssignment | null;
 }
 
 interface RosterAssignmentCellProps {
   showCosts?: boolean;
   timedShifts?: boolean;
+  /** Set for rooms that exist every day, so a shift can be repeated on later dates. */
+  repeatRoom?: { branch: 'q1' | 'q7'; roomId: string };
+  onDeleteFollowing?: (assignment: RosterAssignment) => void;
   readOnly?: boolean;
   rowKey: string;
   targetLabel: string;
@@ -89,6 +98,8 @@ interface RosterAssignmentCellProps {
 export function RosterAssignmentCell({
   showCosts = true,
   timedShifts = false,
+  repeatRoom,
+  onDeleteFollowing,
   readOnly = false,
   rowKey,
   targetLabel,
@@ -130,6 +141,7 @@ export function RosterAssignmentCell({
   const [startMinute, setStartMinute] = useState(CLINIC_SHIFT_DEFAULTS.FULL[0]);
   const [endMinute, setEndMinute] = useState(CLINIC_SHIFT_DEFAULTS.FULL[1]);
   const [saveError, setSaveError] = useState('');
+  const [repeatRule, setRepeatRule] = useState<RepeatRule | null>(null);
   const editingAssignment = assignments.find((item) => item.id === editingAssignmentId);
   const replacing = Boolean(expectedPersonnelId && assignPersonId && expectedPersonnelId !== assignPersonId);
   const sameLegacyHours = timedShifts && editingAssignment && editingAssignment.start_minute == null
@@ -137,6 +149,9 @@ export function RosterAssignmentCell({
     && endMinute === CLINIC_SHIFT_DEFAULTS[editingAssignment.shift_period][1];
   const keepLegacyShift = sameLegacyHours && (replacing
     || assignBaseCost === (personnelMap.get(assignPersonId)?.fixed_cost ?? 0));
+  const canRepeat = Boolean(timedShifts && repeatRoom && repeatRule && !replacing && !keepLegacyShift && can(module, 'create'));
+  const repeating = canRepeat && repeatRule?.mode !== 'none';
+  const repeatDates = repeating && repeatRule ? getRepeatDates(assignmentDate, repeatRule) : [];
   const availability = useRosterUnavailability(assignmentDate, isOpen && !readOnly);
   const availabilityReady = !availability.isPending && !availability.isError && !availability.isFetching;
   const unavailablePeople = useMemo(() => {
@@ -179,7 +194,7 @@ export function RosterAssignmentCell({
   };
 
   const filteredPersonnel = useMemo(() => {
-    const query = personSearchQuery.trim().toLowerCase();
+    const query = normalizeSettlementSearch(personSearchQuery);
     return activePersonnel.filter((person) => {
       if (unavailablePeople.has(person.id)) return false;
       const personAssigns = (
@@ -200,10 +215,10 @@ export function RosterAssignmentCell({
         return false;
       }
       if (!query) return true;
-      const roleLabel = ROLE_SHORT_LABELS[person.role_type].toLowerCase();
+      const roleLabel = normalizeSettlementSearch(`${ROLE_SHORT_LABELS[person.role_type]} ${ROLE_LABELS[person.role_type]}`);
       return (
-        person.full_name.toLowerCase().includes(query) ||
-        person.personnel_code.toLowerCase().includes(query) ||
+        normalizeSettlementSearch(person.full_name).includes(query) ||
+        normalizeSettlementSearch(person.personnel_code).includes(query) ||
         roleLabel.includes(query)
       );
     });
@@ -223,15 +238,16 @@ export function RosterAssignmentCell({
     unavailablePeople,
   ]);
 
-  const openAddPopover = (hour?: number) => {
+  const openAddPopover = () => {
     setSaveError('');
+    setRepeatRule(repeatRoom ? defaultRepeatRule(assignmentDate) : null);
     setEditing(null);
     setPersonSearchQuery('');
     setPersonRoleFilter('all');
     setAssignPersonId('');
     setAssignShift('FULL');
-    setStartMinute(hour ?? CLINIC_SHIFT_DEFAULTS.FULL[0]);
-    setEndMinute(hour == null ? CLINIC_SHIFT_DEFAULTS.FULL[1] : hour + 60);
+    setStartMinute(CLINIC_SHIFT_DEFAULTS.FULL[0]);
+    setEndMinute(CLINIC_SHIFT_DEFAULTS.FULL[1]);
     setAssignBaseCost(0);
     setAssignAllowance(defaultAllowance);
     setAssignNote('');
@@ -241,6 +257,7 @@ export function RosterAssignmentCell({
 
   const openEditPopover = (item: RosterAssignment) => {
     setSaveError('');
+    setRepeatRule(repeatRoom ? defaultRepeatRule(assignmentDate) : null);
     setEditing({ id: item.id, personnelId: item.personnel_id });
     setPersonSearchQuery('');
     setPersonRoleFilter('all');
@@ -289,7 +306,7 @@ export function RosterAssignmentCell({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!availabilityReady || unavailablePeople.has(assignPersonId) || (timedShifts && endMinute <= startMinute)) return;
+    if (isSubmitDisabled || !availabilityReady || unavailablePeople.has(assignPersonId) || (timedShifts && endMinute <= startMinute)) return;
     setSaveError('');
 
     let targetPersonId = assignPersonId;
@@ -323,6 +340,7 @@ export function RosterAssignmentCell({
         : timedShifts ? calculateClinicShiftCost(targetBaseCost, startMinute, endMinute) : targetBaseCost,
       allowanceCost: assignAllowance,
       note: assignNote,
+      repeatDates,
       conflictAssignment,
     });
 
@@ -350,7 +368,7 @@ export function RosterAssignmentCell({
     : undefined;
 
   const isSubmitDisabled =
-    isMutating || !availabilityReady || unavailablePeople.has(assignPersonId) ||
+    isMutating || !availabilityReady || (repeating && (!assignPersonId || !repeatDates.length)) || unavailablePeople.has(assignPersonId) ||
     (timedShifts && (endMinute <= startMinute
       || Boolean(assignPersonId && getPersonConflictForShift(assignPersonId, assignShift)))) ||
     (!assignPersonId &&
@@ -361,7 +379,7 @@ export function RosterAssignmentCell({
 
   const renderAssignment = (assign: RosterAssignment, gridColumn?: string) => {
     const person = personnelMap.get(assign.personnel_id);
-    const name = person?.full_name || 'Nhân sự';
+    const name = person ? formatPersonName(person, personnelMap) : 'Nhân sự';
     const shift = formatAssignmentShift(assign);
     const isEditingThisChip = isOpen && editingAssignmentId === assign.id;
     const openEditor = (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -502,7 +520,7 @@ export function RosterAssignmentCell({
             e.stopPropagation();
             handleDeleteClick(assign.id);
           }}
-          className="inline-flex h-full w-7 items-center justify-center overflow-hidden rounded-r-md text-muted-foreground opacity-0 transition-[opacity,transform,background-color,color] duration-150 ease-out-quint hover:bg-destructive/15 hover:text-destructive active:scale-95 group-focus-within:border-l group-focus-within:border-border group-focus-within:opacity-100 group-hover:border-l group-hover:border-border group-hover:opacity-100"
+          className="pointer-events-none inline-flex w-7 items-center justify-center self-stretch overflow-hidden rounded-r-md text-muted-foreground opacity-0 transition-[opacity,transform,background-color,color] duration-150 ease-out-quint hover:bg-destructive/15 hover:text-destructive active:scale-95 group-focus-within:border-l group-focus-within:border-border group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:border-l group-hover:border-border group-hover:opacity-100 [@media(hover:none)]:hidden"
           title={deleteChipTitle}
           aria-label={`${deleteChipTitle} ${person?.full_name || ''}`.trim()}
         >
@@ -551,9 +569,8 @@ export function RosterAssignmentCell({
                   closePopover();
                   return;
                 }
-                const minute = hourSlot?.dataset.startMinute;
                 popoverAnchor.current = anchor;
-                openAddPopover(minute ? Number(minute) : undefined);
+                openAddPopover();
               }}>
               <AssignmentTimelineAddLabels />
             </button>
@@ -689,7 +706,7 @@ export function RosterAssignmentCell({
                               : 'hover:bg-accent/60',
                         )}
                       >
-                        <div className="flex min-w-0 flex-col leading-tight">
+                        <div className="flex min-w-0 flex-1 flex-col leading-tight">
                           <span
                             className={cn(
                               'dym-assignment-person-name font-medium',
@@ -704,27 +721,20 @@ export function RosterAssignmentCell({
                             {person.personnel_code} ·{' '}
                             {person.role_type === 'nurse' ? 'Điều dưỡng' : ROLE_SHORT_LABELS[person.role_type]}
                           </span>
+                          {(conflictAssign ?? otherAssign) && (
+                            <Badge
+                              variant={isLocked ? 'secondary' : 'outline'}
+                              className="mt-1 self-start whitespace-normal px-1.5 text-[11px] font-normal text-muted-foreground [overflow-wrap:anywhere]"
+                            >
+                              {conflictAssign
+                                ? `Đã xếp ${conflictRoomName} · ${formatAssignmentShift(conflictAssign)}`
+                                : otherAssign && `${otherRoomName} · ${formatAssignmentShift(otherAssign)}`}
+                            </Badge>
+                          )}
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
-                          {isLocked && conflictAssign ? (
-                            <Badge
-                              variant="secondary"
-                              className="h-5 px-1.5 text-[11px] font-medium text-muted-foreground"
-                            >
-                              Đã xếp {conflictRoomName} ·{' '}
-                              {formatAssignmentShift(conflictAssign)}
-                            </Badge>
-                          ) : (
+                          {!isLocked && (
                             <>
-                              {otherAssign && (
-                                <Badge
-                                  variant="outline"
-                                  className="h-5 px-1.5 text-[11px] font-normal text-muted-foreground"
-                                >
-                                  {otherRoomName} ·{' '}
-                                  {formatAssignmentShift(otherAssign)}
-                                </Badge>
-                              )}
                               {showCosts && (
                                 <span className="dym-assignment-person-cost dym-roster-tabular text-muted-foreground">
                                   {formatDayRate(person)}
@@ -826,6 +836,11 @@ export function RosterAssignmentCell({
               </div>
             )}
 
+            {canRepeat && repeatRoom && repeatRule && (
+              <RepeatShiftField date={assignmentDate} rule={repeatRule} onChange={setRepeatRule}
+                shift={{ ...repeatRoom, personnelId: assignPersonId, startMinute, endMinute, dayRate: assignBaseCost, dates: repeatDates }} />
+            )}
+
             {/* Collapsible Allowance & Notes */}
             <div className="flex flex-col gap-2 border-t border-border pt-2">
               <button
@@ -886,6 +901,15 @@ export function RosterAssignmentCell({
                 </FieldGroup>
               )}
             </div>
+            {editingAssignment && repeatRoom && onDeleteFollowing && (
+              <Button permissionAction="delete" type="button" variant="outline" className="self-start text-destructive hover:text-destructive max-sm:h-11"
+                onClick={() => {
+                  closePopover();
+                  onDeleteFollowing(editingAssignment);
+                }}>
+                Xóa từ ngày này trở đi
+              </Button>
+            )}
             {editingAssignmentId && <RosterAssignmentHistory key={editingAssignmentId} assignmentId={editingAssignmentId} />}
             </FieldGroup>
             {(saveError || unavailablePeople.has(assignPersonId)) && (
@@ -923,7 +947,7 @@ export function RosterAssignmentCell({
                   disabled={isSubmitDisabled || !can(module, editingAssignmentId ? 'update' : 'create')}
                   className="h-8 px-3.5 text-[13px] font-medium"
                 >
-                  {isMutating ? 'Đang lưu…' : replacing ? 'Đổi người trực' : editingAssignmentId ? updateButtonLabel : 'Lưu'}
+                  {isMutating ? 'Đang lưu…' : replacing ? 'Đổi người trực' : repeating ? 'Lưu và lặp lại' : editingAssignmentId ? updateButtonLabel : 'Lưu'}
                 </Button>
               </div>
             </div>
@@ -937,7 +961,6 @@ export function RosterAssignmentCell({
     <div className={cn('dym-assignment-cell', timedShifts ? 'dym-assignment-timeline' : 'flex flex-wrap items-center gap-2')}>
       {timedShifts ? (
         <>
-          <div className="dym-assignment-mobile-scale"><AssignmentTimelineScale /></div>
           {Array.from(assignmentsByRole, ([role, group]) => (
             <AssignmentTimelineTrack key={role ?? 'unknown'} assignments={group} role={role}
               label={role ? ROLE_LABELS[role] : 'Nhân sự'} renderAssignment={renderAssignment} />

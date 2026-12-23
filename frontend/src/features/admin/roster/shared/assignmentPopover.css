@@ -77,7 +77,7 @@
 .dym-assignment-extra-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-top: 8px; }
 .dym-assignment-extra-fields > :only-child { grid-column: 1 / -1; }
 .dym-assignment-body button[aria-expanded] { min-height: 40px; font-size: 14px; }
-.dym-assignment-footer { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-top: 1px solid hsl(var(--border)); }
+.dym-assignment-footer { display: flex; flex-shrink: 0; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 16px 20px; border-top: 1px solid hsl(var(--border)); }
 .dym-assignment-footer button { min-height: 40px; font-size: 14px; box-shadow: none; }
 @media (max-width: 480px) {
   .dym-assignment-header,

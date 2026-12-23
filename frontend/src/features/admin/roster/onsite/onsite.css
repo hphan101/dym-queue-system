@@ -321,7 +321,7 @@
 .dym-onsite-detail-panel .dym-assignment-cell { gap: 12px; }
 .dym-onsite-detail-panel .dym-assignment-cell > span { font-size: 14px; }
 .dym-onsite-detail-panel .dym-assignment-cell > button { min-height: 36px; font-size: 14px; }
-.dym-onsite-detail-panel .dym-assignment-chip { min-height: 40px; max-width: 100%; }
+.dym-onsite-detail-panel .dym-assignment-chip { height: auto; min-height: 40px; max-width: 100%; }
 .dym-onsite-detail-panel .dym-assignment-edit { min-height: 40px; flex-wrap: wrap; gap: 8px; }
 .dym-onsite-detail-panel .dym-assignment-name { max-width: 24ch; white-space: normal; overflow-wrap: anywhere; }
 .dym-onsite-detail-panel .dym-provisional-editor { padding: 20px; }

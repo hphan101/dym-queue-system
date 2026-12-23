@@ -204,7 +204,7 @@ export const ROSTER_BRANCH_LABELS: Record<'q1' | 'q7', string> = {
 const numberFormatter = new Intl.NumberFormat('vi-VN');
 
 export function formatVndCurrency(amount: number): string {
-  return formatNumberPlain(amount) + ' ₫';
+  return formatNumberPlain(amount) + '\u00a0₫';
 }
 
 export function formatNumberPlain(amount: number): string {
@@ -218,6 +218,29 @@ export function formatCurrencyInput(amount: number): string {
   return numberFormatter.format(safeAmount);
 }
 
+const repeatedNames = new WeakMap<Map<string, MedicalPersonnel>, Set<string>>();
+
+/** Full name, plus the staff code when somebody else has the same name. */
+export function formatPersonName(
+  person: MedicalPersonnel,
+  personnelMap: Map<string, MedicalPersonnel>,
+): string {
+  const key = (name: string) => name.trim().toLowerCase();
+  let repeated = repeatedNames.get(personnelMap);
+  if (!repeated) {
+    const seen = new Set<string>();
+    repeated = new Set();
+    for (const { full_name } of personnelMap.values()) {
+      if (seen.has(key(full_name))) repeated.add(key(full_name));
+      seen.add(key(full_name));
+    }
+    repeatedNames.set(personnelMap, repeated);
+  }
+  return repeated.has(key(person.full_name))
+    ? `${person.full_name} (${person.personnel_code})`
+    : person.full_name;
+}
+
 /** Day rate as shown to staff; full-time people have none. */
 export function formatDayRate(
   person: Pick<MedicalPersonnel, 'fixed_cost' | 'is_full_time'>,
@@ -226,7 +249,8 @@ export function formatDayRate(
 }
 
 export function parseCurrencyInput(raw: string): number {
-  const digitsOnly = raw.replace(/\D/g, '');
+  // 13 digits hold the largest accepted amount and stay inside a bigint.
+  const digitsOnly = raw.replace(/\D/g, '').slice(0, 13);
   if (!digitsOnly) return 0;
   return Number.parseInt(digitsOnly, 10) || 0;
 }
@@ -1449,6 +1473,52 @@ export async function saveRosterAssignment(
   }
 
   return normalizeRosterAssignment(data as RosterAssignment);
+}
+
+export interface RepeatShiftInput {
+  branch: 'q1' | 'q7';
+  roomId: string;
+  personnelId: string;
+  startMinute: number;
+  endMinute: number;
+  dayRate: number;
+  dates: string[];
+}
+export interface RepeatShiftResult {
+  added: string[];
+  skipped: { date: string; reason: string }[];
+}
+
+export async function repeatClinicShift(
+  input: RepeatShiftInput,
+  preview = false,
+): Promise<RepeatShiftResult> {
+  const { data, error } = await supabase.rpc('repeat_clinic_shift', {
+    p_branch: input.branch,
+    p_room_id: input.roomId,
+    p_personnel_id: input.personnelId,
+    p_start: input.startMinute,
+    p_end: input.endMinute,
+    p_day_rate: toCost(input.dayRate),
+    p_dates: input.dates,
+    p_preview: preview,
+  });
+  // 22023 carries our own Vietnamese messages; anything else is technical.
+  if (error) throw new Error(error.code === '22023' ? error.message : 'Không thể lặp lại ca trực. Vui lòng thử lại.');
+  return data as RepeatShiftResult;
+}
+
+/** Counts (preview) or deletes this shift and the identical ones on later dates. */
+export async function deleteClinicShiftFrom(
+  assignmentId: string,
+  preview = false,
+): Promise<number> {
+  const { data, error } = await supabase.rpc('delete_clinic_shift_from', {
+    p_assignment_id: assignmentId,
+    p_preview: preview,
+  });
+  if (error) throw new Error('Không thể xóa các ca trực. Vui lòng thử lại.');
+  return Number(data);
 }
 
 export async function fetchRosterAssignmentChanges(assignmentId: string) {

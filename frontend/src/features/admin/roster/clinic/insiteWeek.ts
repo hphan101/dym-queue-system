@@ -29,6 +29,8 @@ export function buildInsiteWeek(
       days: Map<string, RosterAssignment[]>;
     }
   >();
+  // A temporary room gets a new id each day; the same name shares one row. Names are unique within a day.
+  const temporaryKeys = new Map<string, string>();
   for (const date of dates) {
     const dailyOverrides = overrides.filter(
       (item) => item.branch_code === branch && item.schedule_date === date,
@@ -49,16 +51,23 @@ export function buildInsiteWeek(
         )
         .map((room) => ({
           key: `room:${room.id}`,
+          source: `room:${room.id}`,
           name: room.room_name,
           order: room.display_order,
         })),
       ...dailyOverrides
         .filter((item) => item.override_type === 'add')
-        .map((item) => ({
-          key: `override:${item.id}`,
-          name: item.custom_room_name,
-          order: item.display_order,
-        })),
+        .map((item) => {
+          const name = item.custom_room_name.trim().toLowerCase();
+          const key = temporaryKeys.get(name) ?? `override:${item.id}`;
+          temporaryKeys.set(name, key);
+          return {
+            key,
+            source: `override:${item.id}`,
+            name: item.custom_room_name,
+            order: item.display_order,
+          };
+        }),
     ];
     const scheduleIds = new Set(
       schedules
@@ -71,7 +80,7 @@ export function buildInsiteWeek(
         .map((item) => item.id),
     );
     for (const room of effective) {
-      if (!rows.has(room.key)) rows.set(room.key, { ...room, days: new Map() });
+      if (!rows.has(room.key)) rows.set(room.key, { key: room.key, name: room.name, order: room.order, days: new Map() });
       rows.get(room.key)!.days.set(
         date,
         assignments.filter(
@@ -79,7 +88,7 @@ export function buildInsiteWeek(
             scheduleIds.has(item.schedule_id) &&
             (item.daily_override_id
               ? `override:${item.daily_override_id}`
-              : `room:${item.room_id}`) === room.key,
+              : `room:${item.room_id}`) === room.source,
         ),
       );
     }

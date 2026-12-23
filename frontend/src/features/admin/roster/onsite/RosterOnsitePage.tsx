@@ -22,6 +22,7 @@ import {
   shiftIsoDate,
   type RosterSchedule,
 } from '../data/rosterService';
+import { normalizeSettlementSearch } from '../settlement/settlementSearch';
 import { RosterShell } from '../shared/RosterShell';
 import { useRosterData } from '../data/useRosterData';
 import { useSearchShortcut } from '../../shared/useSearchShortcut';
@@ -162,7 +163,7 @@ export function RosterOnsitePage({
   );
 
   const filteredCampaigns = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = normalizeSettlementSearch(searchQuery);
     return allOnsiteCampaigns.filter((c) => {
       if (c.schedule_date !== selectedDate || c.branch_code !== selectedBranch)
         return false;
@@ -173,8 +174,9 @@ export function RosterOnsitePage({
       )
         return false;
       if (!q) return true;
-      const hay =
-        `${c.campaign_code ?? ''} ${c.company_name} ${c.contact_person} ${c.company_address} ${c.sales_person ?? ''} ${c.departure_address ?? ''}`.toLowerCase();
+      const hay = normalizeSettlementSearch(
+        `${c.campaign_code ?? ''} ${c.company_name} ${c.contact_person} ${c.company_address} ${c.sales_person ?? ''} ${c.departure_address ?? ''}`,
+      );
       return hay.includes(q);
     });
   }, [

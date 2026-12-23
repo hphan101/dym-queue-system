@@ -36,3 +36,9 @@ export function isWorkPermitCheckup(reason: string): boolean {
   return /work permit/i.test(reason);
 }
 
+/** Short name for tables, where the full reason is too long. */
+export function getCheckupReasonLabel(reason: string): string {
+  if (isWorkPermitCheckup(reason)) return 'Work Permit';
+  return requiresCompanyName(reason) ? 'Khám công ty' : 'Khám khác';
+}
+

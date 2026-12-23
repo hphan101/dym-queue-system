@@ -97,6 +97,37 @@ test('failed saves reject, never write a local success, and can be retried', asy
   assert.equal('printedTT25' in args.p_tt25_data, false);
 });
 
+test('staff can correct the exam form without touching the rest of the profile', async () => {
+  let args;
+  const { saveCheckupReason } = load('features/admin/registrations/registrationEdits.ts', {
+    '../../../lib/supabaseClient': { supabase: { rpc: async (_, input) => { args = input; return { error: null }; } } },
+    '../../registration/tt25Types': load('features/registration/tt25Types.ts'),
+    '../../registration/tt25Constants': load('features/registration/tt25Constants.ts'),
+  });
+  const { CHECKUP_REASONS: [company, workPermit, other] } = load('features/registration/tt25Constants.ts');
+  const medicalHistory = { commitmentAgreed: true };
+  const row = { ...fields, id: 'patient', tt25_data: { checkupReason: workPermit, language: 'ja', medicalHistory } };
+
+  await assert.rejects(saveCheckupReason(row, company, '  ', row.phone_number), /tên công ty/);
+  assert.equal(args, undefined);
+  const saved = await saveCheckupReason(row, company, ' Công ty ABC ', row.phone_number);
+  assert.equal(args.p_company_name, 'Công ty ABC');
+  // Only the changed keys are sent; the database merges them into the stored data.
+  assert.deepEqual(Object.keys(args.p_tt25_data).sort(), ['checkupReason', 'targetPayment']);
+  assert.equal(args.p_tt25_data.targetPayment.paymentSource, 'employer');
+  assert.equal(saved.tt25_data.language, 'ja');
+  assert.equal(saved.tt25_data.medicalHistory, medicalHistory);
+
+  // Only a Work Permit customer may have no phone number.
+  const noPhone = { ...row, phone_number: '' };
+  await assert.rejects(saveCheckupReason(noPhone, other, '', ''), /số điện thoại/);
+  await saveCheckupReason(noPhone, other, '', '0912 345 678');
+  assert.equal(args.p_phone_number, '0912345678');
+  await saveCheckupReason({ ...noPhone, tt25_data: { checkupReason: company } }, workPermit, 'typed then abandoned', '');
+  assert.equal(args.p_phone_number, '');
+  assert.equal(args.p_company_name, '');
+});
+
 test('edit conflicts ignore key order and print events but catch another desk\'s change', () => {
   const { registrationEditSnapshot } = load('features/admin/registrations/registrationEdits.ts', {
     '../../../lib/supabaseClient': { supabase: {} },

@@ -1,6 +1,7 @@
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { navigateWithinApp } from '@/lib/navigation';
 import { useMemo, useState } from 'react';
+import { describeSkipped } from '../shared/repeatDates';
 import { rosterViewHref, useRosterDeepLink } from '../shared/useRosterDeepLink';
 import { GripVertical } from 'lucide-react';
 import {
@@ -62,6 +63,7 @@ import {
   getCountedProvisionalCost,
   isRosterDateLocked,
   updateClinicRoom,
+  deleteClinicShiftFrom,
   saveClinicRoomNote,
   saveClinicRoomOrder,
   ROSTER_BRANCH_LABELS,
@@ -146,6 +148,8 @@ export function RosterInsitePage({
     restoreAllHiddenRoomsForDate,
     upsertInsiteAssignment,
     copyInsiteFromYesterday,
+    repeatInsiteShift,
+    removeInsiteShiftFrom,
     removeAssignment,
   } = useRosterData();
 
@@ -174,6 +178,11 @@ export function RosterInsitePage({
   const [openRowMenuKey, setOpenRowMenuKey] = useState<string | null>(null);
   const [pendingRoomRemoval, setPendingRoomRemoval] =
     useState<PendingRoomRemoval | null>(null);
+
+  const [pendingShiftRemoval, setPendingShiftRemoval] = useState<{
+    assignment: RosterAssignment;
+    count: number;
+  } | null>(null);
 
   // Per-row Popover state for adding/editing room assignment
   const [popoverRoomKey, setPopoverRoomKey] = useState<string | null>(null);
@@ -676,6 +685,9 @@ export function RosterInsitePage({
         sort_order: targetRoom.displayOrder,
       });
 
+      if (draft.repeatDates.length > 0 && targetRoom.roomId) {
+        await repeatSavedShift(targetRoom.roomId, draft);
+      }
       return true;
     } catch (err) {
       if (!(err instanceof Error)) return 'Không thể lưu phân công phòng khám.';
@@ -684,6 +696,61 @@ export function RosterInsitePage({
         return 'Cơ sở dữ liệu chưa được cập nhật để lưu ca theo giờ.';
       }
       return err.message;
+    }
+  };
+
+  // The opened day is already saved here, so a failure is reported on the page instead of keeping the form open.
+  const repeatSavedShift = async (
+    roomId: string,
+    draft: RosterAssignmentDraft,
+  ) => {
+    try {
+      const { added, skipped } = await repeatInsiteShift({
+        branch: selectedBranch,
+        roomId,
+        personnelId: draft.personnelId,
+        startMinute: draft.startMinute ?? 0,
+        endMinute: draft.endMinute ?? 0,
+        dayRate: draft.dayRate ?? 0,
+        dates: draft.repeatDates,
+      });
+      showNotice(
+        `Đã lưu ca ngày ${formatDisplayDate(selectedDate)} và lặp lại thêm ${added.length} ca.${skipped.length ? ` Bỏ qua ${skipped.length} ngày (${describeSkipped(skipped).join('; ')}).` : ''}`,
+      );
+    } catch (err) {
+      setErrorMessage(
+        `Đã lưu ca ngày ${formatDisplayDate(selectedDate)} nhưng chưa lặp lại được. ${err instanceof Error ? err.message : ''}`,
+      );
+    }
+  };
+
+  const requestDeleteFollowing = async (assignment: RosterAssignment) => {
+    try {
+      setPendingShiftRemoval({
+        assignment,
+        count: await deleteClinicShiftFrom(assignment.id, true),
+      });
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Không thể kiểm tra các ca trực.',
+      );
+    }
+  };
+
+  const confirmDeleteFollowing = async () => {
+    if (!pendingShiftRemoval) return;
+    setPendingShiftRemoval(null);
+    try {
+      const removed = await removeInsiteShiftFrom(
+        pendingShiftRemoval.assignment.id,
+      );
+      showNotice(
+        `Đã xóa ${removed} ca từ ngày ${formatDisplayDate(selectedDate)} trở đi.`,
+      );
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Không thể xóa các ca trực.',
+      );
     }
   };
 
@@ -1099,7 +1166,7 @@ export function RosterInsitePage({
                                           'inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100',
                                           isRowMenuOpen
                                             ? 'bg-accent text-foreground opacity-100'
-                                            : 'opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100',
+                                            : 'opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100',
                                         )}
                                         title="Tùy chọn phòng trong ngày"
                                         aria-label={`Tùy chọn phòng ${roomRow.roomName}`}
@@ -1197,6 +1264,17 @@ export function RosterInsitePage({
                               <td className="align-middle">
                                 <RosterAssignmentCell
                                   timedShifts
+                                  repeatRoom={
+                                    roomRow.roomId
+                                      ? {
+                                          branch: selectedBranch,
+                                          roomId: roomRow.roomId,
+                                        }
+                                      : undefined
+                                  }
+                                  onDeleteFollowing={(assignment) =>
+                                    void requestDeleteFollowing(assignment)
+                                  }
                                   readOnly={historyLocked}
                                   rowKey={roomRow.key}
                                   targetLabel={roomRow.roomName}
@@ -1272,6 +1350,7 @@ export function RosterInsitePage({
                                 <Input
                                   type="text"
                                   autoFocus
+                                  maxLength={200}
                                   value={newDailyRoomName}
                                   onChange={(e) =>
                                     setNewDailyRoomName(e.target.value)
@@ -1454,6 +1533,44 @@ export function RosterInsitePage({
         </DialogContent>
       </Dialog>
 
+      <Dialog
+        open={Boolean(pendingShiftRemoval)}
+        onOpenChange={(open) => {
+          if (!open) setPendingShiftRemoval(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              Xóa {pendingShiftRemoval?.count} ca từ{' '}
+              {formatDisplayDate(selectedDate)} trở đi?
+            </DialogTitle>
+            <DialogDescription>
+              {pendingShiftRemoval &&
+                `Các ca ${formatAssignmentShift(pendingShiftRemoval.assignment)} của ${personnelMap.get(pendingShiftRemoval.assignment.personnel_id)?.full_name ?? 'nhân sự này'} tại phòng ${getAssignmentRoomDisplayName(pendingShiftRemoval.assignment)} sẽ bị xóa, kể cả phụ cấp và ghi chú ca. Ca khác giờ hoặc khác phòng được giữ lại.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPendingShiftRemoval(null)}
+            >
+              Hủy
+            </Button>
+            <Button
+              permissionAction="delete"
+              type="button"
+              variant="destructive"
+              disabled={isMutating}
+              onClick={() => void confirmDeleteFollowing()}
+            >
+              Xóa {pendingShiftRemoval?.count} ca
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Fixed Room Catalog Drawer (⚙ Sheet) */}
       <Sheet
         open={isRoomCatalogOpen && !historyLocked}
@@ -1479,6 +1596,7 @@ export function RosterInsitePage({
             <Input
               id="catalog-room-name"
               type="text"
+              maxLength={200}
               value={newRoomName}
               onChange={(e) => setNewRoomName(e.target.value)}
               placeholder="VD: IMD 3"
@@ -1513,6 +1631,7 @@ export function RosterInsitePage({
                       <Input
                         type="text"
                         autoFocus
+                        maxLength={200}
                         value={editingRoomName}
                         onChange={(e) => setEditingRoomName(e.target.value)}
                         onKeyDown={(e) => {

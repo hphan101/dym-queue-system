@@ -452,6 +452,7 @@ export function CampaignPositionsTable({
                           >
                             <Input
                               type="text"
+                              maxLength={200}
                               value={renamePositionDraft}
                               onChange={(e) =>
                                 setRenamePositionDraft(
@@ -503,7 +504,7 @@ export function CampaignPositionsTable({
                                     'inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                                     isRowMenuOpen
                                       ? 'bg-muted text-foreground opacity-100'
-                                      : 'opacity-0 group-hover/row:opacity-100',
+                                      : 'opacity-0 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100',
                                   )}
                                 >
                                   <EllipsisHorizontalIcon
@@ -657,6 +658,7 @@ export function CampaignPositionsTable({
                       >
                         <Input
                           type="text"
+                          maxLength={200}
                           value={newPositionName}
                           onChange={(e) =>
                             setNewPositionName(e.target.value)

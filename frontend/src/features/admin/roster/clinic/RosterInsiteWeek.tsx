@@ -16,6 +16,7 @@ import {
   shiftIsoDate,
   getProvisionalCost,
   formatVndCurrency,
+  formatPersonName,
 } from '../data/rosterService';
 import { useRosterData } from '../data/useRosterData';
 import './insiteWeek.css';
@@ -84,7 +85,7 @@ export function RosterInsiteWeek({
     : [];
   const renderAssignment = (assignment: RosterAssignment) => {
     const person = personnelMap.get(assignment.personnel_id);
-    const name = person?.full_name ?? 'Nhân sự không còn trong danh mục';
+    const name = person ? formatPersonName(person, personnelMap) : 'Nhân sự không còn trong danh mục';
     const time = formatAssignmentShift(assignment);
     return (
       <span key={assignment.id} className="dym-week-assignment"

@@ -73,6 +73,11 @@ test('hidden assignment costs never appear in chips, tooltips, personnel choices
   assert.match(render(true), /1\.234\.567|1234567/);
 });
 
+test('a new clinic shift defaults to 07:45-16:45', () => {
+  const { CLINIC_SHIFT_DEFAULTS, formatShiftMinute } = compile('shiftTime.ts', () => ({}));
+  assert.deepEqual(CLINIC_SHIFT_DEFAULTS.FULL.map(formatShiftMinute), ['07:45', '16:45']);
+});
+
 test('clinic personnel picker offers staff again at the end of a previous shift', () => {
   const previous = { ...assignment, start_minute: 435, end_minute: 735 };
   const props = {

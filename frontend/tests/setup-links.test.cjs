@@ -23,6 +23,10 @@ test('HC grouping uses explicit batch identity, never the company name, and setu
   assert.equal(groups.length, 3);
   assert.deepEqual(groups[0].items.map((item) => item.id), ['a', 'b']);
   assert.match(api.setupCaption({ setup_targets: [a, b] }), /Thuộc đoàn khám ABC.*10\/11\/2026, 11\/11\/2026/);
+  const week = ['2026-11-13', '2026-11-10', '2026-11-12', '2026-11-11'].map((schedule_date) => ({ ...a, schedule_date }));
+  const caption = api.setupCaption({ setup_targets: week });
+  assert.match(caption, /10\/11\/2026.13\/11\/2026 \(4 ngày\)/);
+  assert.doesNotMatch(caption, /12\/11/);
   assert.equal(api.setupCaption({}), 'Chưa liên kết đoàn HC');
 });
 

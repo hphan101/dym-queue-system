@@ -114,3 +114,18 @@ test('the week view hides previous data when the date, branch or refresh changes
     assert.equal(hasClass(view, 'dym-week-loading'), true);
   }
 });
+
+test('a temporary room added on several days with one name shares one row', () => {
+  const dates = getInsiteWeekDates('2026-10-26');
+  const add = (id, schedule_date, custom_room_name) => ({ id, branch_code: 'q1', schedule_date, override_type: 'add', custom_room_name, display_order: 9 });
+  const overrides = [add('o1', dates[0], 'Phòng phụ'), add('o2', dates[1], 'phòng phụ '), add('o3', dates[1], 'Phòng khác')];
+  const schedules = dates.map((schedule_date, index) => ({ id: `s${index}`, schedule_type: 'insite', branch_code: 'q1', schedule_date }));
+  const assignments = [
+    { id: 'a1', schedule_id: 's0', daily_override_id: 'o1', room_id: null },
+    { id: 'a2', schedule_id: 's1', daily_override_id: 'o2', room_id: null },
+  ];
+  const rows = buildInsiteWeek(dates, 'q1', [], overrides, schedules, assignments);
+  assert.equal(rows.length, 2);
+  const shared = rows.find((row) => row.name === 'Phòng phụ');
+  assert.deepEqual(dates.slice(0, 3).map((date) => (shared.days.get(date) ?? []).map((item) => item.id)), [['a1'], ['a2'], []]);
+});

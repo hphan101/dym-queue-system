@@ -561,6 +561,8 @@ export function RosterPersonnelPage({
       );
       if (!fullName) {
         error = 'Thiếu họ tên';
+      } else if (fullName.length > 200 || code.length > 50) {
+        error = 'Họ tên tối đa 200 ký tự, mã tối đa 50 ký tự';
       } else if (parsedCost <= 0 && !isFullTime) {
         error = 'Thiếu lương theo ngày (> 0) hoặc đánh x cột Full time';
       } else if (isDuplicateInBatch) {

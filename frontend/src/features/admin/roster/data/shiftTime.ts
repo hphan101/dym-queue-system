@@ -9,7 +9,7 @@ const LEGACY_RANGES: Record<ShiftPeriod, [number, number]> = {
 };
 
 export const CLINIC_SHIFT_DEFAULTS: Record<ShiftPeriod, [number, number]> = {
-  FULL: [420, 900], AM: [420, 720], PM: [720, 900],
+  FULL: [465, 1005], AM: [420, 720], PM: [720, 900],
 };
 
 export function formatShiftMinute(minute: number) {

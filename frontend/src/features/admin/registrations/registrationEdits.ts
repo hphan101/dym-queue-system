@@ -1,7 +1,8 @@
 import { supabase } from '../../../lib/supabaseClient';
 import { normalizePhoneNumber } from '../../../../../supabase/functions/_shared/phone';
-import type { TT25StoredExtras } from './types';
-import type { TT25MedicalHistory } from '../../registration/tt25Types';
+import type { RegistrationDetails, TT25StoredExtras } from './types';
+import { getDefaultTargetPaymentByReason, type TT25MedicalHistory } from '../../registration/tt25Types';
+import { isWorkPermitCheckup, requiresCompanyName } from '../../registration/tt25Constants';
 
 export interface RegistrationEditableFields {
   full_name: string;
@@ -61,6 +62,40 @@ export async function saveRegistrationEdit(
       throw new Error('Bản thử dùng họ tên và địa chỉ có chữ “thử”, hộ chiếu bắt đầu bằng DEMO- hoặc CCCD bắt đầu bằng 000, và số điện thoại dạng 00000000xx.');
     throw new Error('Không thể lưu hồ sơ. Vui lòng kiểm tra thông tin và thử lại.');
   }
+}
+
+/** What a customer still lacks before their exam form can become `reason`; same rules as the registration form. */
+export function getCheckupReasonError(reason: string, company: string, phone: string): string | null {
+  if (requiresCompanyName(reason) && !company.trim()) return 'Khám theo công ty cần có tên công ty.';
+  if (!isWorkPermitCheckup(reason) && !/^0[35789]\d{8}$/.test(normalizePhoneNumber(phone)))
+    return 'Hình thức khám này cần số điện thoại di động Việt Nam gồm 10 số.';
+  return null;
+}
+
+/** Changes the exam form only, and returns the customer as saved. */
+export async function saveCheckupReason(
+  row: RegistrationDetails, reason: string, company: string, phone: string,
+): Promise<RegistrationDetails> {
+  // A company typed before switching to another reason is not part of the change.
+  const companyName = requiresCompanyName(reason) ? company.trim() : row.company_name ?? '';
+  const invalid = getCheckupReasonError(reason, companyName, phone);
+  if (invalid) throw new Error(invalid);
+  // Who is examined and who pays are printed on page 2 and follow the reason.
+  const extras = { checkupReason: reason, targetPayment: getDefaultTargetPaymentByReason(reason) };
+  const phoneNumber = isWorkPermitCheckup(reason) ? row.phone_number ?? '' : normalizePhoneNumber(phone);
+  await saveRegistrationEdit(row.id, {
+    full_name: row.full_name,
+    gender: row.gender === 'Nữ' ? 'Nữ' : 'Nam',
+    birth_date: row.birth_date,
+    phone_number: phoneNumber,
+    identity_document: row.identity_document,
+    company_name: companyName,
+    province: row.province,
+    ward: row.ward,
+    address_detail: row.address_detail,
+    tt25_data: extras,
+  });
+  return { ...row, phone_number: phoneNumber, company_name: companyName, tt25_data: { ...row.tt25_data, ...extras } };
 }
 
 export type MedicalHistoryEdit = Omit<TT25MedicalHistory, 'commitmentAgreed'>;

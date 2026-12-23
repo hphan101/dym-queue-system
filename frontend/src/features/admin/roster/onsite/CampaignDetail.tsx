@@ -300,7 +300,7 @@ export function CampaignDetail({
             <span className="text-[11px] font-medium text-muted-foreground">
               Người phụ trách
             </span>
-            <span className="truncate text-[13px] font-medium text-foreground">
+            <span className="text-[13px] font-medium text-foreground [overflow-wrap:anywhere]">
               {campaign.contact_person || '—'}
             </span>
           </div>
@@ -309,17 +309,14 @@ export function CampaignDetail({
             <span className="text-[11px] font-medium text-muted-foreground">
               Địa chỉ khám
             </span>
-            <span
-              className="truncate text-[13px] font-medium text-foreground"
-              title={campaign.company_address}
-            >
+            <span className="text-[13px] font-medium text-foreground [overflow-wrap:anywhere]">
               {campaign.company_address || '—'}
             </span>
           </div>
         </div>
 
         {campaign.notes && (
-          <div className="rounded-md border border-border/60 bg-muted/15 px-3 py-1.5 text-xs text-muted-foreground">
+          <div className="rounded-md border border-border/60 bg-muted/15 px-3 py-1.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
             <strong className="font-medium text-foreground">
               Ghi chú điều phối:
             </strong>{' '}
