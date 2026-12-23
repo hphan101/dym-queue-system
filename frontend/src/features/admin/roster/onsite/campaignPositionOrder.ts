@@ -1,3 +1,5 @@
+import type { RosterAssignment, RosterSchedule } from '../data/types';
+
 export type PositionOrderMode = 'alphabetical' | 'manual';
 const alphabet = new Intl.Collator('vi', {
   sensitivity: 'base',
@@ -63,4 +65,19 @@ export function applySavedPositionOrder(
 ): string[] {
   const available = new Set(keys);
   return [...new Set([...saved.filter((key) => available.has(key)), ...keys])];
+}
+
+export function assignmentPosition(assignment: RosterAssignment): string {
+  return (assignment.position_label || 'Vị trí chung').trim();
+}
+
+/** Saved positions plus any that only exist on assignments, in display order. */
+export function getCampaignPositions(
+  campaign: RosterSchedule,
+  assignments: RosterAssignment[],
+): string[] {
+  return orderCampaignPositions(
+    [...(campaign.position_list ?? []), ...assignments.map(assignmentPosition)],
+    campaign.position_order_mode ?? 'alphabetical',
+  );
 }

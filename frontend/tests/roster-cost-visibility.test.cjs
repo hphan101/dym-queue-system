@@ -20,10 +20,24 @@ const service = compile('rosterService.ts', (name) => rosterImport(name) === './
 const templates = compile('campaignTemplates.ts', (name) => rosterImport(name) === './rosterService' ? service : { supabase: {} });
 const person = { id: 'person', personnel_code: 'BS-001', full_name: 'Bác sĩ An', role_type: 'doctor', fixed_cost: 1234567 };
 const assignment = { id: 'assignment', schedule_id: 'campaign', personnel_id: person.id, position_label: 'Khám Nội', shift_period: 'FULL', base_cost_snapshot: 1234567, allowance_cost: 7654321 };
+// Parts of the onsite page that are rendered with it, so tests see the same tree the user does.
+const ONSITE_PARTS = ['CampaignDayList', 'CampaignDetail', 'CampaignPositionsTable', 'CampaignFormDialog', 'DeleteCampaignDialog'];
+// useState slots of RosterOnsitePage followed by useCampaignForm, in call order.
+const SLOT = { showCosts: 0, selectedCampaignId: 3, view: 8, modalOpen: 14, modalMode: 15, startFromTemplate: 17, form: 19, dates: 20, withSetup: 22, setupDates: 23, setupPositions: 24 };
+const jsxRuntime = require('react/jsx-runtime');
 function loadComponent(file, stateValues, context, category = 'onsite', onStateChange = () => {}) {
   let index = 0;
-  return compile(file, (name) => { name = rosterImport(name);
-    if (name === 'react/jsx-runtime') return require(name);
+  const parts = new Set();
+  const jsx = (create) => (type, props, key) => parts.has(type) ? type(props) : create(type, props, key);
+  const load = (name) => { name = rosterImport(name);
+    if (name === 'react/jsx-runtime') return { ...jsxRuntime, jsx: jsx(jsxRuntime.jsx), jsxs: jsx(jsxRuntime.jsxs) };
+    const part = name.replace('./', '');
+    if (ONSITE_PARTS.includes(part)) {
+      const module = compile(`${part}.tsx`, load);
+      parts.add(module[part]);
+      return module;
+    }
+    if (name === './useCampaignForm' || name === './useSameDayConflicts') return compile(`${part}.ts`, load);
     if (name.includes('useStaffPermissions')) return { useStaffPermissions: () => ({ can: () => true }), PermissionModuleContext: {} };
     if (name === 'react') return {
       useContext: () => 'onsite',
@@ -43,7 +57,8 @@ function loadComponent(file, stateValues, context, category = 'onsite', onStateC
     if (name.includes('adminFormatters')) return { formatDisplayDate: (value) => value };
     if (name === '@/lib/utils') return { cn: (...values) => values.filter((value) => typeof value === 'string').join(' ') };
     return new Proxy({}, { get: () => () => null });
-  });
+  };
+  return compile(file, load);
 }
 
 test('hidden assignment costs never appear in chips, tooltips, personnel choices or editing inputs', () => {
@@ -96,7 +111,7 @@ test('the campaign screenshot mode removes monetary summaries, allowance control
   const campaign = { id: 'campaign', schedule_type: 'onsite_exam', branch_code: 'q1', schedule_date: '2026-11-04', campaign_code: 'DOAN-001', company_name: 'DYM', contact_person: '', company_address: '', notes: '', default_allowance: 7654321, provisional_cost: 246810, position_list: ['Khám Nội'] };
   const context = { rosterToday: '2026-11-04', canEditHistory: false, selectedBranch: 'q1', selectedDate: campaign.schedule_date, selectedMonth: '2026-11', schedules: [campaign], assignments: [assignment], activePersonnel: [person], personnelMap: new Map([[person.id, person]]), roomMap: new Map(), dailyRoomOverrides: [], isLoading: false, isMutating: false };
   function render(showCosts) {
-    const component = loadComponent('RosterOnsitePage.tsx', { 0: showCosts, 3: campaign.id }, context);
+    const component = loadComponent('RosterOnsitePage.tsx', { [SLOT.showCosts]: showCosts, [SLOT.selectedCampaignId]: campaign.id }, context);
     return JSON.stringify(component.RosterOnsitePage({}));
   }
   const hidden = render(false);
@@ -160,7 +175,7 @@ test('creating a campaign saves its edited positions, including additions, witho
   const form = { schedule_type: 'onsite_exam', branch_code: 'q1', schedule_date: '2026-11-05', campaign_code: 'NEW', company_name: 'DYM', position_list: [' Khám Nội tổng quát ', 'Vị trí riêng'], default_allowance: 0 };
   const context = { rosterToday: '2026-11-05', canEditHistory: false, selectedBranch: 'q1', selectedDate: form.schedule_date, selectedMonth: '2026-11', schedules: [], assignments: [], activePersonnel: [], personnelMap: new Map(), roomMap: new Map(), dailyRoomOverrides: [], isLoading: false, isMutating: false,
     upsertCampaign: async (payload) => { saved = payload; return { ...payload, id: 'new-id' }; }, setSelectedBranch() {}, setSelectedDate() {}, setSelectedMonth() {}, showNotice() {}, setErrorMessage(message) { throw new Error(message); } };
-  const component = loadComponent('RosterOnsitePage.tsx', { 4: true, 5: 'create', 7: true, 9: form }, context);
+  const component = loadComponent('RosterOnsitePage.tsx', { [SLOT.modalOpen]: true, [SLOT.modalMode]: 'create', [SLOT.startFromTemplate]: true, [SLOT.form]: form }, context);
   const tree = component.RosterOnsitePage({});
   function elements(node) {
     if (!node || typeof node !== 'object') return [];
@@ -179,7 +194,7 @@ test('HC creation can include setup in the same save and keeps setup dates and p
   const context = { rosterToday: '2026-11-05', canEditHistory: false, selectedBranch: 'q1', selectedDate: form.schedule_date, schedules: [], assignments: [], activePersonnel: [], personnelMap: new Map(), roomMap: new Map(), dailyRoomOverrides: [], isLoading: false, isMutating: false,
     createCampaigns: async (hc, setup) => { savedHc = hc; savedSetup = setup; return [...hc, ...setup].map((item, i) => ({ ...item, id: `${i}` })); },
     upsertCampaign() { throw new Error('Expected a single combined save'); }, setSelectedBranch() {}, setSelectedDate() {}, setSelectedMonth() {}, showNotice(message) { notice = message; } };
-  const view = loadComponent('RosterOnsitePage.tsx', { 4: true, 5: 'create', 9: form, 27: ['2026-11-10', '2026-11-11'], 30: true, 31: ['2026-11-09'], 32: ['Chuẩn bị bàn'] }, context).RosterOnsitePage({});
+  const view = loadComponent('RosterOnsitePage.tsx', { [SLOT.modalOpen]: true, [SLOT.modalMode]: 'create', [SLOT.form]: form, [SLOT.dates]: ['2026-11-10', '2026-11-11'], [SLOT.withSetup]: true, [SLOT.setupDates]: ['2026-11-09'], [SLOT.setupPositions]: ['Chuẩn bị bàn'] }, context).RosterOnsitePage({});
   function elements(node) { if (!node || typeof node !== 'object') return []; if (Array.isArray(node)) return node.flatMap(elements); return [node, ...elements(node.props?.children)]; }
   const nodes = elements(view);
   assert.match(JSON.stringify(view), /Tạo kèm lịch set-up/);
@@ -198,13 +213,13 @@ test('adding a campaign from a calendar day prefills that exact day, its code an
   const updates = new Map();
   const context = { rosterToday: '2026-11-05', canEditHistory: false, selectedBranch: 'q7', selectedDate: '2026-11-05', schedules: [], assignments: [], activePersonnel: [], personnelMap: new Map(), roomMap: new Map(), dailyRoomOverrides: [], isLoading: false, isMutating: false,
     setErrorMessage(message) { throw new Error(message); } };
-  const tree = loadComponent('RosterOnsitePage.tsx', { 23: 'week' }, context, 'onsite', (slot, value) => updates.set(slot, value)).RosterOnsitePage({});
+  const tree = loadComponent('RosterOnsitePage.tsx', { [SLOT.view]: 'week' }, context, 'onsite', (slot, value) => updates.set(slot, value)).RosterOnsitePage({});
   function elements(node) { if (!node || typeof node !== 'object') return []; if (Array.isArray(node)) return node.flatMap(elements); return [node, ...elements(node.props?.children)]; }
   elements(tree).find((node) => node.props?.onCreateCampaign).props.onCreateCampaign('2026-11-07');
   await new Promise(setImmediate);
-  assert.deepEqual(updates.get(27), ['2026-11-07']);
-  assert.equal(updates.get(9).schedule_date, '2026-11-07');
-  assert.equal(updates.get(9).branch_code, 'q7');
-  assert.match(updates.get(9).campaign_code, /^DOAN-20261107-/);
-  assert.equal(updates.get(4), true);
+  assert.deepEqual(updates.get(SLOT.dates), ['2026-11-07']);
+  assert.equal(updates.get(SLOT.form).schedule_date, '2026-11-07');
+  assert.equal(updates.get(SLOT.form).branch_code, 'q7');
+  assert.match(updates.get(SLOT.form).campaign_code, /^DOAN-20261107-/);
+  assert.equal(updates.get(SLOT.modalOpen), true);
 });
